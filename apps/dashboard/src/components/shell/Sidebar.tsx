@@ -180,16 +180,27 @@ function initialSidebarWidth() {
   }
 }
 
+function initialListsOpen() {
+  try {
+    return localStorage.getItem(LISTS_OPEN_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 /** Resizable desktop sidebar. `onNavigate` closes the mobile sheet after a link is followed. */
 function SidebarExpanded({ onNavigate }: { onNavigate?: () => void }) {
   const { lists, pending, loaded } = useSidebarData();
   const { setPaletteOpen, setNewListOpen } = useShell();
-  const [open, setOpen] = useState(() => localStorage.getItem(LISTS_OPEN_KEY) !== "0");
-  const toggleOpen = () =>
-    setOpen((o) => {
-      localStorage.setItem(LISTS_OPEN_KEY, o ? "0" : "1");
-      return !o;
-    });
+  const [open, setOpen] = useState(initialListsOpen);
+  const toggleOpen = () => {
+    try {
+      localStorage.setItem(LISTS_OPEN_KEY, open ? "0" : "1");
+    } catch {
+      /* ignore */
+    }
+    setOpen(!open);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col px-2 py-2.5">
@@ -226,7 +237,7 @@ function SidebarExpanded({ onNavigate }: { onNavigate?: () => void }) {
         />
         <NavItem to={paths.activity()} icon={<Activity />} label="Activity" hint="G A" onNavigate={onNavigate} />
 
-        <div className="mt-3.5 flex h-[26px] items-center gap-1 pr-1 pl-2 text-[11.5px] font-medium text-faint">
+        <div className="mt-3.5 flex h-[26px] shrink-0 items-center gap-1 pr-1 pl-2 text-[11.5px] font-medium text-faint">
           <button
             type="button"
             onClick={toggleOpen}

@@ -112,7 +112,7 @@ export function EmailTab({ list }: { list: MailList }) {
         </Panel>
 
         <Panel className="flex min-w-0 flex-col overflow-hidden">
-          <PanelHeader title="Preview" sub="as typed, not yet saved" />
+          <PanelHeader title="Preview" sub={dirty ? "as typed, not yet saved" : undefined} />
           <dl className="m-0 grid grid-cols-[3.5rem_1fr] gap-x-2 gap-y-0.5 border-b border-line-2 px-3.5 py-2.5 text-xs">
             <dt className="text-faint">From</dt>
             <dd className="m-0 truncate">

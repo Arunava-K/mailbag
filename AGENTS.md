@@ -3,7 +3,7 @@
 Two-app monorepo, no workspace tooling — each app builds independently:
 
 - `apps/api/` — Go 1.23, stdlib `net/http` only (no framework). Single binary, CGO-free (`modernc.org/sqlite`). Entry: `main.go`; logic in `internal/{config,db,handlers,mailer}`.
-- `apps/dashboard/` — React 19 + Vite + Tailwind v4, npm. Path alias `@` → `src`. `components/ui/*` and `components/watermelon/*` are stock shadcn/template components — don't hand-edit for feature work.
+- `apps/dashboard/` — React 19 + Vite + Tailwind v4, npm. Path alias `@` → `src`. `components/ui/*` are stock shadcn components — don't hand-edit for feature work.
 
 API endpoints, request/response shapes, and admin auth are documented in `README.md` — read it before changing handlers.
 

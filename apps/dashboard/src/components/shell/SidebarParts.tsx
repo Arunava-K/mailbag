@@ -27,7 +27,7 @@ export function Tip({
 }
 
 const itemBase =
-  "group/item relative flex h-[30px] items-center gap-[9px] rounded-md px-2 font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground";
+  "group/item relative flex h-[30px] shrink-0 items-center gap-[9px] rounded-md px-2 font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground";
 const itemOn = "bg-panel text-foreground shadow-[0_0_0_1px_var(--line),0_1px_2px_rgb(0_0_0/0.04)] hover:bg-panel";
 
 /** Expanded sidebar row. `hint` (e.g. "G C") appears on hover/focus. `right` renders trailing content. */
@@ -98,7 +98,7 @@ export function RailLink({
         aria-label={label}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "relative grid size-[34px] place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground [&_svg]:size-[15px]",
+          "relative grid size-[34px] shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground [&_svg]:size-[15px]",
           active && itemOn,
         )}
       >

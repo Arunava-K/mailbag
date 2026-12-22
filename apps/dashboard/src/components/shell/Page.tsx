@@ -58,6 +58,8 @@ export function PageHeader({ crumbs, actions }: { crumbs: Crumb[]; actions?: Rea
  *  - crumbs / actions: fill the top bar
  *  - bare: no padding, body is a non-scrolling flex column (for pages that manage their own
  *    scroll regions, e.g. list detail with a table + drawer). Default: padded, scrolling body.
+ *    Its children never shrink: a flex child with overflow-hidden would otherwise collapse
+ *    to nothing once the page is taller than the window, instead of the page scrolling.
  */
 export function Page({
   crumbs,
@@ -81,7 +83,7 @@ export function Page({
       {bare ? (
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5 [&>*]:shrink-0">{children}</div>
       )}
     </div>
   );
