@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { GlobalShortcuts } from "@/lib/shortcuts";
 import { CommandPalette } from "./CommandPalette";
 import { NewListDialog } from "./NewListDialog";
+import { ResendProvider } from "./ResendProvider";
 import { ShellProvider, useShell } from "./ShellContext";
 import { Sidebar } from "./Sidebar";
 import { TabBar } from "./TabBar";
@@ -32,7 +33,9 @@ function Frame({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ShellProvider>
-      <Frame>{children}</Frame>
+      <ResendProvider>
+        <Frame>{children}</Frame>
+      </ResendProvider>
     </ShellProvider>
   );
 }
