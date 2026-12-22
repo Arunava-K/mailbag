@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Notice box: neutral for information, faint orange when it needs `attention`. */
-export function Callout({ icon, attention, children }: { icon?: ReactNode; attention?: boolean; children: ReactNode }) {
+/** Notice box: neutral for information, faint orange when it needs `attention`, faint red when something `failed`. */
+export function Callout({ icon, attention, failed, children }: { icon?: ReactNode; attention?: boolean; failed?: boolean; children: ReactNode }) {
+  const tone = failed ? "text-danger" : attention ? "text-brand-text" : "text-muted-foreground";
   return (
-    <div className={cn("flex gap-2.5 rounded-[10px] px-3 py-2.5 text-xs leading-relaxed", attention ? "bg-brand-soft" : "bg-fill")}>
-      {icon && <span className={cn("mt-px shrink-0 [&_svg]:size-[15px]", attention ? "text-brand-text" : "text-muted-foreground")}>{icon}</span>}
-      <div>{children}</div>
+    <div className={cn("flex gap-2.5 rounded-[10px] px-3 py-2.5 text-xs leading-relaxed", failed ? "bg-danger-soft" : attention ? "bg-brand-soft" : "bg-fill")}>
+      {icon && <span className={cn("mt-px shrink-0 [&_svg]:size-[15px]", tone)}>{icon}</span>}
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

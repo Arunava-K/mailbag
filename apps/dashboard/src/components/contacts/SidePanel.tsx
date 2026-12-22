@@ -260,7 +260,7 @@ export function SidePanel({
 
   const onPointerDown = (e: PointerEvent) => {
     // buttons act, and the email, values and raw JSON stay selectable
-    if (e.button || (sheet && e.pointerType === "touch") || (e.target as Element).closest("button, a, input, select, textarea, h2, dd, pre")) return;
+    if (e.button || (sheet && e.pointerType === "touch") || (e.target as Element).closest("button, a, input, select, textarea, h2, dd, pre, [data-selectable]")) return;
     begin(e.clientX, e.clientY);
   };
   const onPointerMove = (e: PointerEvent) => {

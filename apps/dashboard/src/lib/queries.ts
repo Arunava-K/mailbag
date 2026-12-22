@@ -7,6 +7,7 @@ import {
   type ActivityQuery,
   type BulkAction,
   type BulkContact,
+  type BulkFailure,
   type ContactsQuery,
   type CreateListInput,
 } from "./api";
@@ -73,6 +74,8 @@ export function useContacts(q: ContactsQuery, opts: { enabled?: boolean } = {}) 
     queryFn: () => api.contacts(adminKey, q),
     placeholderData: keepPreviousData,
     enabled: opts.enabled ?? true,
+    // an email on its way settles within seconds: keep looking until it has
+    refetchInterval: (query) => (query.state.data?.contacts.some((c) => c.mail_state === "sending") ? 3000 : false),
   });
 }
 
@@ -163,6 +166,43 @@ export function useBulkContacts() {
   });
 }
 
+/** The API sends before it answers, so small batches keep each request short. */
+const RESEND_BATCH = 20;
+
+/**
+ * Resend to many people, one batch after another. It stops at a whole batch of mail failures (the
+ * mail server is down) or a request that throws; everyone left counts as failed for that reason.
+ */
+export function useResendMany() {
+  const { adminKey } = useAuth();
+  const invalidate = useInvalidate();
+  return async (targets: BulkContact[], onProgress?: (sent: number) => void) => {
+    let ok = 0;
+    const failed: BulkFailure[] = [];
+    const giveUp = (from: number, error: string, code: string) =>
+      failed.push(...targets.slice(from).map(({ list_key, email }) => ({ list_key, email, error, code })));
+    for (let i = 0; i < targets.length; i += RESEND_BATCH) {
+      const batch = targets.slice(i, i + RESEND_BATCH);
+      try {
+        const r = await api.bulkContacts(adminKey, "resend", batch);
+        ok += r.ok;
+        failed.push(...r.failed);
+        onProgress?.(ok);
+        if (r.failed.length === batch.length && r.failed.every((f) => f.code === "mail_failed")) {
+          giveUp(i + batch.length, r.failed[0].error, "mail_failed");
+          break;
+        }
+      } catch (e) {
+        onApiError(e);
+        giveUp(i, e instanceof Error ? e.message : "request failed", "request_failed");
+        break;
+      }
+    }
+    await invalidate();
+    return { ok, failed };
+  };
+}
+
 type ContactRef = { listKey: string; email: string };
 
 export function useConfirmContact() {
@@ -174,7 +214,8 @@ export function useConfirmContact() {
 export function useResendContact() {
   const { adminKey } = useAuth();
   const invalidate = useInvalidate();
-  return useMutation({ mutationFn: (v: ContactRef) => api.resendContact(adminKey, v.listKey, v.email), onSuccess: invalidate });
+  // a failed send is recorded on the contact, so refetch either way
+  return useMutation({ mutationFn: (v: ContactRef) => api.resendContact(adminKey, v.listKey, v.email), onSettled: invalidate });
 }
 
 export function useDeleteContact() {

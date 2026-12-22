@@ -3,7 +3,7 @@ import { Inbox, SearchX, ServerCrash } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { BulkAction, Contact, ContactsQuery, MailList } from "@/lib/api";
 import { contactId, type ContactRef } from "@/lib/contactRef";
-import { useBulkContacts, useContacts, useDeleteContact, useLists } from "@/lib/queries";
+import { useBulkContacts, useContacts, useDeleteContact, useLists, useResendMany } from "@/lib/queries";
 import { paths } from "@/lib/routes";
 import { useToast } from "@/lib/toast";
 import { Btn, LinkBtn } from "../Btn";
@@ -81,6 +81,8 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
   const contacts = useContacts(view.query);
   const bulk = useBulkContacts();
   const del = useDeleteContact();
+  const resendMany = useResendMany();
+  const [resending, setResending] = useState(false);
   const now = useNow(60_000);
   const { rows, leaving, remove } = useLeavingRows(contacts.data?.contacts ?? [], view.query);
   const total = contacts.data?.total ?? null;
@@ -151,7 +153,7 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
   }, [active]);
 
   // A new page or filter starts at the top.
-  const viewKey = `${view.page} ${view.status} ${view.stale} ${view.listKey} ${view.q}`;
+  const viewKey = `${view.page} ${view.status} ${view.stale} ${view.mailFailed} ${view.listKey} ${view.q}`;
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [viewKey]);
@@ -224,6 +226,26 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
     }
   };
 
+  const runResend = async () => {
+    const picked = sel.selectedRows.map((c) => ({ list_key: c.list_key, email: c.email }));
+    setResending(true);
+    const res = await resendMany(picked);
+    setResending(false);
+    // nothing got through to the API: keep the selection, so it can be tried again
+    if (!res.ok && res.failed.every((f) => f.code === "request_failed")) return toast(res.failed[0].error, "err");
+    const s = summarizeBulk("resend", res);
+    toast(s.msg, s.kind);
+    sel.clear();
+  };
+
+  // closing the tab would drop the batches not yet asked for
+  useEffect(() => {
+    if (!resending) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [resending]);
+
   const unsubscribedCount = sel.selectedRows.filter((c) => c.status === "unsubscribed").length;
   const requestBulkConfirm = () => {
     if (unsubscribedCount > 0) setAskResubscribe(true);
@@ -239,7 +261,7 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
 
   const counts = lists.data ? countsFor(lists.data, view.listKey) : null;
   const allLists = lists.data ?? [];
-  const busy = bulk.isPending || del.isPending;
+  const busy = bulk.isPending || del.isPending || resending;
 
   let body;
   if (contacts.isPending) {
@@ -322,6 +344,8 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
           onQ={view.setQ}
           stale={view.stale}
           onStale={view.setStale}
+          mailFailed={view.mailFailed}
+          onMailFailed={view.setMailFailed}
           counts={counts}
           lists={allLists}
           listKey={view.listKey}
@@ -336,8 +360,8 @@ export function ContactsTable({ scope }: { scope?: MailList }) {
           <span className="bulk-long">Select all on this page</span>
           <span className="bulk-short">All</span>
         </Btn>
-        <Btn disabled={busy} onClick={() => void runBulk("resend").catch(() => {})}>
-          Resend
+        <Btn disabled={busy} onClick={() => void runResend()}>
+          {resending ? "Sending…" : "Resend"}
         </Btn>
         <Btn disabled={busy} onClick={requestBulkConfirm}>
           Confirm

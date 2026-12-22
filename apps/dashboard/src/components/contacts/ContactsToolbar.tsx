@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { MailList } from "@/lib/api";
 import { fmtNum } from "@/lib/format";
@@ -37,23 +37,44 @@ function useDebouncedField(urlValue: string, commit: (v: string) => void, ms = 3
   return [draft, setDraft] as const;
 }
 
+/** A filter that is on or off, with how many it would show. */
+function Toggle({ on, onToggle, count, title, children }: { on: boolean; onToggle: (on: boolean) => void; count?: number; title: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onToggle(!on)}
+      title={title}
+      className={cn(
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 font-[530] whitespace-nowrap transition-transform duration-[140ms] ease-out hover:bg-fill active:scale-[.97]",
+        on ? "bg-brand-soft text-brand-text hover:bg-brand-soft" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {children}
+      {!!count && <span className="text-[11.5px] font-medium tabular max-sm:hidden">{fmtNum(count)}</span>}
+    </button>
+  );
+}
+
 export interface Counts {
   all: number;
   confirmed: number;
   pending: number;
   unsubscribed: number;
   stale: number;
+  mailFailed: number;
 }
 
 /** Status counts from the lists data: the scoped/filtered list, or every list summed. */
 export function countsFor(lists: MailList[], listKey?: string): Counts {
   const src = listKey ? lists.filter((l) => l.list_key === listKey) : lists;
-  const c = { confirmed: 0, pending: 0, unsubscribed: 0, stale: 0 };
+  const c = { confirmed: 0, pending: 0, unsubscribed: 0, stale: 0, mailFailed: 0 };
   for (const l of src) {
     c.confirmed += l.confirmed;
     c.pending += l.pending;
     c.unsubscribed += l.unsubscribed;
     c.stale += l.stale_pending;
+    c.mailFailed += l.mail_failed ?? 0;
   }
   return { ...c, all: c.confirmed + c.pending + c.unsubscribed };
 }
@@ -68,6 +89,8 @@ export const ContactsToolbar = forwardRef<
     onQ: (v: string) => void;
     stale: boolean;
     onStale: (on: boolean) => void;
+    mailFailed: boolean;
+    onMailFailed: (on: boolean) => void;
     counts: Counts | null;
     lists: MailList[];
     listKey?: string;
@@ -76,7 +99,7 @@ export const ContactsToolbar = forwardRef<
     /** rows matching the filters, for the count beside the email filter */
     total: number | null;
   }
->(function ContactsToolbar({ status, onStatus, q, onQ, stale, onStale, counts, lists, listKey, onList, showListFilter, total }, ref) {
+>(function ContactsToolbar({ status, onStatus, q, onQ, stale, onStale, mailFailed, onMailFailed, counts, lists, listKey, onList, showListFilter, total }, ref) {
   const [draft, setDraft] = useDebouncedField(q, onQ);
   const phone = useMediaQuery("(max-width: 39.9375rem)");
   const n = (v: number | undefined) => (v === undefined ? undefined : fmtNum(v));
@@ -112,7 +135,7 @@ export const ContactsToolbar = forwardRef<
         {q.trim() && total !== null ? `${fmtNum(total)} ${total === 1 ? "match" : "matches"}` : ""}
       </span>
       {showListFilter && (
-        <select aria-label="List" value={listKey ?? ""} onChange={(e) => onList(e.target.value)} className={cn(selectClass, "max-w-36 max-sm:min-w-0 max-sm:flex-1")}>
+        <select aria-label="List" value={listKey ?? ""} onChange={(e) => onList(e.target.value)} className={cn(selectClass, "max-w-36 max-sm:min-w-28 max-sm:flex-1")}>
           <option value="">All lists</option>
           {lists.map((l) => (
             <option key={l.list_key} value={l.list_key}>
@@ -121,20 +144,16 @@ export const ContactsToolbar = forwardRef<
           ))}
         </select>
       )}
-      <button
-        type="button"
-        aria-pressed={stale}
-        onClick={() => onStale(!stale)}
-        title="Pending for more than 48 hours"
-        className={cn(
-          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 font-[530] whitespace-nowrap transition-transform duration-[140ms] ease-out hover:bg-fill active:scale-[.97]",
-          stale ? "bg-brand-soft text-brand-text hover:bg-brand-soft" : "text-muted-foreground hover:text-foreground",
-        )}
-      >
+      <Toggle on={stale} onToggle={onStale} count={counts?.stale} title="Pending for more than 48 hours">
         <StatusGlyph status="pending" />
         Waiting over 2 days
-        {counts && counts.stale > 0 && <span className="text-[11.5px] font-medium tabular max-sm:hidden">{fmtNum(counts.stale)}</span>}
-      </button>
+      </Toggle>
+      {(mailFailed || !!counts?.mailFailed) && (
+        <Toggle on={mailFailed} onToggle={onMailFailed} count={counts?.mailFailed} title="The confirmation email didn't go out">
+          <TriangleAlert aria-hidden className="size-3.5 text-danger" />
+          Email failed
+        </Toggle>
+      )}
     </div>
   );
 });

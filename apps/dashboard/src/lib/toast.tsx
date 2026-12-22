@@ -62,7 +62,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             ) : (
               <CheckIcon className="size-[15px] [stroke-width:2]" />
             )}
-            <span className="min-w-0 break-words">{t.msg}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{t.msg}</span>
             <button
               type="button"
               onClick={() => dismiss(t.id)}

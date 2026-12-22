@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Contact, ListType } from "@/lib/api";
+import { ApiError, type Contact, type ListType } from "@/lib/api";
 import { fullTime, hoursSince, parseTs, shortDate } from "@/lib/format";
 import { parseMetadata, prettyMetadata } from "@/lib/contactMeta";
 import { contactId, type ContactRef } from "@/lib/contactRef";
@@ -8,7 +9,7 @@ import { useConfirmContact, useContacts, useResendContact } from "@/lib/queries"
 import { useToast } from "@/lib/toast";
 import { Btn, IconBtn } from "../Btn";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { KeyValueList, Timeline, TimelineEvent } from "../DrawerParts";
+import { Callout, KeyValueList, Timeline, TimelineEvent } from "../DrawerParts";
 import { HoldButton } from "../HoldButton";
 import { CheckIcon, CloseIcon } from "../icons";
 import { focusSidePanel, SidePanel, type PanelIntent } from "./SidePanel";
@@ -39,7 +40,22 @@ function ContactTimeline({ c }: { c: Contact }) {
       <Timeline>
         <TimelineEvent title="Signed up" detail={<span title={fullTime(c.created_at)}>{when(c.created_at)}</span>} />
         {c.status === "pending" ? (
-          <TimelineEvent hollow title="Waiting to confirm" detail={signedUp && `${inWords(Date.now() - signedUp.getTime())} so far`} />
+          <TimelineEvent
+            hollow
+            title="Waiting to confirm"
+            detail={
+              signedUp && (
+                <>
+                  {inWords(Date.now() - signedUp.getTime())} so far
+                  {c.mail_state === "sent" && c.mail_at && (
+                    <span className="block" title={fullTime(c.mail_at)}>
+                      Last email sent {when(c.mail_at)}
+                    </span>
+                  )}
+                </>
+              )
+            }
+          />
         ) : (
           confirmed && (
             <TimelineEvent
@@ -54,6 +70,24 @@ function ContactTimeline({ c }: { c: Contact }) {
         <p className="mt-3 text-xs text-faint">Unsubscribed before the time was recorded, so there is no date to show.</p>
       )}
     </>
+  );
+}
+
+/** Why the last email didn't arrive: the confirmation while pending, the welcome once confirmed. */
+function MailFailure({ c }: { c: Contact }) {
+  if (c.mail_state !== "failed" || c.status === "unsubscribed") return null;
+  const pending = c.status === "pending";
+  return (
+    <div className="mb-[18px]">
+      <Callout failed={pending} icon={<TriangleAlert aria-hidden />}>
+        <p className="font-[580]">The {pending ? "confirmation" : "welcome"} email didn't go out.</p>
+        {c.mail_error && (
+          <p data-selectable className="[overflow-wrap:anywhere] select-text">
+            {c.mail_error}
+          </p>
+        )}
+      </Callout>
+    </div>
   );
 }
 
@@ -111,7 +145,8 @@ function Actions({ c, deleting, onDelete }: { c: Contact; deleting: boolean; onD
   const ref = { listKey: c.list_key, email: c.email };
   // resending doesn't disable anything: a disabled button drops keyboard focus
   const busy = confirm.isPending || deleting;
-  const fail = (e: unknown) => toast(e instanceof Error ? e.message : "Something went wrong", "err");
+  const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+  const fail = (e: unknown) => toast(message(e), "err");
 
   useEffect(() => {
     if (!sent) return;
@@ -123,7 +158,12 @@ function Actions({ c, deleting, onDelete }: { c: Contact; deleting: boolean; onD
   const backToPanel = () => void window.setTimeout(() => document.activeElement === document.body && focusSidePanel(), 200);
 
   const doResend = () => {
-    if (!sent && !resend.isPending) resend.mutate(ref, { onSuccess: () => setSent(true), onError: fail });
+    if (sent || resend.isPending) return;
+    // sending can take a while: report it even if another contact is open by then
+    resend.mutateAsync(ref).then(
+      () => setSent(true),
+      (e) => toast(e instanceof ApiError && e.code === "mail_failed" ? `Not sent to ${c.email}. ${e.message}` : message(e), "err"),
+    );
   };
   const doConfirm = () =>
     confirm.mutate(ref, {
@@ -261,9 +301,12 @@ export function ContactPanel({
           <div className="side-body" data-panel-scroll key={`body:${contactId(shown)}`}>
             {contact ? (
               <>
+                <MailFailure c={contact} />
                 <ContactTimeline c={contact} />
                 <Metadata c={contact} listType={listType(contact.list_key)} />
-                {hours !== null && hours >= STALE_HOURS && <p className="mt-[18px] text-muted-foreground">The first email may have gone to spam.</p>}
+                {hours !== null && hours >= STALE_HOURS && contact.mail_state !== "failed" && (
+                  <p className="mt-[18px] text-muted-foreground">The first email may have gone to spam.</p>
+                )}
               </>
             ) : loading ? (
               <div className="space-y-3" aria-busy aria-label="Loading contact">
