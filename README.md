@@ -65,7 +65,7 @@ Images are built by GitHub Actions (`.github/workflows/docker.yml`) on every pus
 `VERSION` at the repo root is the one human-readable version for both apps. Bump it in the PR that ships the change — the docker workflow reads it, adds the git SHA and a UTC build timestamp, and bakes all three into both images:
 
 - **API**: linked in via `-ldflags -X mailbag/internal/version.*`, served by `GET /version`, echoed in `/health`, logged at startup as `mailbag 0.1.0 (7d53563, built 2026-11-03T06:39:09Z)`.
-- **Dashboard**: `VITE_APP_*` baked into the JS by Vite, plus a `version.json` next to `index.html` for curl. Shown in the sidebar footer (`v0.1.0 · 7d53563`) and in Settings → Builds.
+- **Dashboard**: `VITE_APP_*` baked into the JS by Vite, plus a `version.json` next to `index.html` for curl. Shown in Settings → Builds; the sidebar only speaks up when the two builds differ.
 
 A deploy can be checked end to end without a browser:
 
@@ -74,7 +74,7 @@ curl -s https://mailbag-api.steinerandco.space/version
 curl -s https://mailbag.steinerandco.space/version.json
 ```
 
-The dashboard compares its own SHA with the API's on load: same commit → green "API online"; a mismatch turns the dot amber and reads "out of sync", which means only one of the two containers picked up the new image.
+The dashboard compares its own SHA with the API's on load: same commit → nothing to see; a mismatch shows "Builds out of sync" in the sidebar and on the Overview, which means only one of the two containers picked up the new image.
 
 Footprint (measured): API ~21 MB image / ~3 MB RAM idle; dashboard ~93 MB image (nginx) / ~5 MB RAM; ~0.5 KB SQLite per pending subscriber. Safe to co-host on your existing VPS.
 
