@@ -5,10 +5,10 @@ import { emptyListInput, type CreateListInput, type ListType, type Provider } fr
 import { useCreateList } from "@/lib/queries";
 import { navigate } from "@/lib/router";
 import { paths } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/lib/toast";
 import { Btn } from "../Btn";
 import { Field, selectClass } from "../Field";
-import { Kbd } from "../Kbd";
 import { Segmented } from "../Segmented";
 
 type Errors = Partial<Record<"name" | "sender_email" | "confirm_redirect", string>>;
@@ -36,7 +36,7 @@ export function validateList(v: CreateListInput): Errors {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-      <legend className="mb-2 p-0 text-[11.5px] font-medium text-faint">{title}</legend>
+      <legend className="mb-2 p-0 text-[11.5px] font-[550] text-faint">{title}</legend>
       {children}
     </fieldset>
   );
@@ -83,7 +83,7 @@ function NewListForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
-      <div className="flex flex-col gap-5 overflow-y-auto px-5 pb-1">
+      <div className="-mx-5 flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-0.5">
         <Group title="Basics">
           <Field id="nl-name" label="Name" error={show("name")}>
             <Input
@@ -96,15 +96,14 @@ function NewListForm({ onDone }: { onDone: () => void }) {
               placeholder="Weekly newsletter"
               aria-invalid={invalid("name")}
               aria-describedby={describe("name")}
-              className="h-8 bg-panel"
             />
           </Field>
           <div className="space-y-1.5">
-            <span id="nl-type-label" className="text-xs font-medium">
+            <span id="nl-type-label" className="block font-[550]">
               Type
             </span>
-            <div>
               <Segmented<ListType>
+                stretch
                 ariaLabel="List type"
                 value={form.type}
                 onChange={(v) => set("type", v)}
@@ -113,7 +112,6 @@ function NewListForm({ onDone }: { onDone: () => void }) {
                   { value: "waitlist", label: "Waitlist" },
                 ]}
               />
-            </div>
           </div>
         </Group>
 
@@ -126,7 +124,6 @@ function NewListForm({ onDone }: { onDone: () => void }) {
                 value={form.sender_name}
                 onChange={(e) => set("sender_name", e.target.value)}
                 placeholder="Your name"
-                className="h-8 bg-panel"
               />
             </Field>
             <Field id="nl-sender_email" label="Sender email" error={show("sender_email")}>
@@ -140,14 +137,13 @@ function NewListForm({ onDone }: { onDone: () => void }) {
                 placeholder="hello@example.com"
                 aria-invalid={invalid("sender_email")}
                 aria-describedby={describe("sender_email")}
-                className="h-8 bg-panel"
               />
             </Field>
           </div>
           <Field id="nl-provider" label="Provider" hint="How confirmation and welcome mail is sent.">
             <select
               id="nl-provider"
-              className={selectClass}
+              className={cn(selectClass, "h-9 w-full")}
               value={form.provider}
               onChange={(e) => set("provider", e.target.value as Provider)}
             >
@@ -176,7 +172,6 @@ function NewListForm({ onDone }: { onDone: () => void }) {
               placeholder="https://example.com/thanks"
               aria-invalid={invalid("confirm_redirect")}
               aria-describedby={describe("confirm_redirect") ?? "nl-confirm_redirect-hint"}
-              className="h-8 bg-panel"
             />
           </Field>
         </Group>
@@ -187,13 +182,12 @@ function NewListForm({ onDone }: { onDone: () => void }) {
           </p>
         )}
       </div>
-      <div className="mt-4 flex items-center justify-end gap-2 border-t border-line-2 px-5 py-3">
-        <Btn onClick={onDone} disabled={create.isPending}>
+      <div className="flex items-center justify-end gap-2 pt-5">
+        <Btn variant="ghost" onClick={onDone} disabled={create.isPending}>
           Cancel
         </Btn>
         <Btn type="submit" variant="primary" disabled={create.isPending}>
           {create.isPending ? "Creating…" : "Create list"}
-          {!create.isPending && <Kbd onAccent>↵</Kbd>}
         </Btn>
       </div>
     </form>
@@ -204,10 +198,10 @@ function NewListForm({ onDone }: { onDone: () => void }) {
 export function NewListDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton className="max-h-[calc(100svh-2rem)] gap-0 bg-panel p-0 pt-5 sm:max-w-md">
-        <div className="mb-4 space-y-1 px-5">
-          <DialogTitle className="text-sm font-semibold">New list</DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
+      <DialogContent showCloseButton className="flex max-h-[calc(100svh-2rem)] flex-col sm:max-w-[420px]">
+        <div className="space-y-0.5 pr-6">
+          <DialogTitle className="text-[17px] font-[640] tracking-[-0.017em]">New list</DialogTitle>
+          <DialogDescription>
             A list collects signups with double opt-in. You can write its welcome email afterwards.
           </DialogDescription>
         </div>

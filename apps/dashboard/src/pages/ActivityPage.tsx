@@ -1,7 +1,9 @@
 import { ActivityGroups, TypeChips, useActivityTypes } from "@/components/ActivityGroups";
+import { selectClass } from "@/components/Field";
 import { Page } from "@/components/shell/Page";
 import { useLists } from "@/lib/queries";
 import { useSearchParams } from "@/lib/router";
+import { cn } from "@/lib/utils";
 
 /** /activity: everything that happened across lists, newest first. The first page refreshes every 30s. */
 export function ActivityPage() {
@@ -12,7 +14,7 @@ export function ActivityPage() {
 
   return (
     <Page crumbs={[{ label: "Activity" }]}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div className="flex w-full flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <TypeChips value={types} onChange={setTypes} />
           <span className="flex-1" />
@@ -20,7 +22,7 @@ export function ActivityPage() {
             aria-label="List"
             value={listKey ?? ""}
             onChange={(e) => setParams({ list: e.target.value || null }, { replace: false })}
-            className="h-7 max-w-52 rounded-[7px] border border-line bg-panel px-2 text-xs font-medium outline-none focus-visible:border-brand"
+            className={cn(selectClass, "max-w-52")}
           >
             <option value="">All lists</option>
             {(lists.data ?? []).map((l) => (

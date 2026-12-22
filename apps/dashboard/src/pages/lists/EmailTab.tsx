@@ -5,7 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Btn } from "@/components/Btn";
 import { Callout } from "@/components/DrawerParts";
 import { Field } from "@/components/Field";
-import { Kbd, modKey } from "@/components/Kbd";
+import { modKey } from "@/components/Kbd";
 import { Panel, PanelHeader } from "@/components/Panel";
 import { listToInput, type MailList } from "@/lib/api";
 import { hasMod } from "@/lib/keys";
@@ -55,8 +55,8 @@ export function EmailTab({ list }: { list: MailList }) {
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <Callout tone="info" icon={<Info />}>
+    <div className="flex w-full max-w-5xl flex-col gap-4">
+      <Callout icon={<Info />} attention={usingDefault}>
         {usingDefault ? (
           <>
             <b>This list uses the default welcome email.</b> The subject or the body is empty, so the API sends its built-in message instead. Fill in both to
@@ -79,7 +79,6 @@ export function EmailTab({ list }: { list: MailList }) {
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Welcome to the list"
               autoComplete="off"
-              className="h-8 bg-panel"
             />
           </Field>
           <Field id="we-body" label="Body (HTML)" hint="Plain HTML. Leave empty to use the default.">
@@ -90,11 +89,11 @@ export function EmailTab({ list }: { list: MailList }) {
               placeholder="<p>Thanks for confirming.</p>"
               spellCheck={false}
               rows={14}
-              className="min-h-64 bg-panel font-mono text-[12px] leading-relaxed"
+              className="min-h-64 font-mono text-[12px] leading-relaxed"
             />
           </Field>
           <div className="flex items-center justify-end gap-2">
-            {dirty && <span className="mr-auto text-xs text-warning">Unsaved changes</span>}
+            {dirty && <span className="mr-auto text-xs text-brand-text">Unsaved changes</span>}
             <Btn
               onClick={() => {
                 setSubject(list.welcome_subject);
@@ -106,7 +105,7 @@ export function EmailTab({ list }: { list: MailList }) {
             </Btn>
             <Btn variant="primary" onClick={save} disabled={!dirty || saving}>
               {saving ? "Saving…" : "Save"}
-              {!saving && <Kbd onAccent className="max-sm:hidden">{modKey} S</Kbd>}
+              {!saving && <span className="text-[11px] font-medium opacity-70 max-sm:hidden">{modKey} S</span>}
             </Btn>
           </div>
         </Panel>
@@ -123,7 +122,7 @@ export function EmailTab({ list }: { list: MailList }) {
             <dd className="m-0 truncate font-medium">{subject.trim() || <span className="font-normal text-faint">(default subject)</span>}</dd>
           </dl>
           {body.trim() ? (
-            <iframe title="Welcome email preview" sandbox="" srcDoc={emailDoc(body)} className="block min-h-72 w-full flex-1 border-0 bg-panel" />
+            <iframe title="Welcome email preview" sandbox="" srcDoc={emailDoc(body)} className="block min-h-72 w-full flex-1 border-0" />
           ) : (
             <p className="flex-1 p-4 text-xs text-faint">Nothing to preview. With an empty body, subscribers get the default welcome email.</p>
           )}

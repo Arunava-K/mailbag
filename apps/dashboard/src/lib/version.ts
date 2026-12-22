@@ -20,13 +20,6 @@ export function shortCommit(commit: string): string {
   return commit === "none" || commit === "unknown" ? commit : commit.slice(0, 7);
 }
 
-/** "v0.1.0 · 7d53563", or "dev build" when nothing was injected at build time. */
-export function buildLabel(info: BuildInfo | null): string {
-  if (!info) return "not reported";
-  if (info.commit === "none") return "dev build";
-  return `v${info.version} · ${shortCommit(info.commit)}`;
-}
-
 /** True only when both builds carry real SHAs and they differ. */
 export function buildsDiffer(a: BuildInfo | null, b: BuildInfo | null): boolean {
   if (!a || !b) return false;

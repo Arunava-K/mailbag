@@ -1,21 +1,17 @@
 import { useMemo } from "react";
-import { Layers, Plus, SearchX, ServerCrash } from "lucide-react";
+import { Layers, SearchX, ServerCrash } from "lucide-react";
 import { Btn } from "@/components/Btn";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterInput } from "@/components/FilterInput";
-import { Kbd } from "@/components/Kbd";
-import { Panel } from "@/components/Panel";
 import { Segmented } from "@/components/Segmented";
 import { Sparkline } from "@/components/Sparkline";
-import { StatusDot } from "@/components/StatusLabel";
-import { Tag } from "@/components/Tag";
-import { TypeDot, typeLabel } from "@/components/TypeDot";
+import { StatusGlyph } from "@/components/StatusGlyph";
+import { NewListButton } from "@/components/shell/NewListButton";
 import { Page } from "@/components/shell/Page";
-import { useShell } from "@/components/shell/ShellContext";
 import { Table, TableScroll, Td, Th, Tr } from "@/components/table/Table";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ListType } from "@/lib/api";
-import { fmtNum, parseTs, shortDate } from "@/lib/format";
+import { fmtNum, parseTs, shortDate, typeLabel } from "@/lib/format";
 import { useLists, useStats } from "@/lib/queries";
 import { Link, navigate, useSearchParams } from "@/lib/router";
 import { paths } from "@/lib/routes";
@@ -26,7 +22,6 @@ type TypeFilter = "all" | ListType;
 /** /lists: every list with counts and a 30-day sparkline. Filters live in the URL (`type`, `q`). */
 export function ListsPage() {
   const [params, setParams] = useSearchParams();
-  const { setNewListOpen } = useShell();
   const lists = useLists();
   const stats = useStats(30);
   const type: TypeFilter = params.get("type") === "newsletter" || params.get("type") === "waitlist" ? (params.get("type") as ListType) : "all";
@@ -41,19 +36,11 @@ export function ListsPage() {
   }, [all, type, q]);
   const count = (t: ListType) => all.filter((l) => l.type === t).length;
 
-  const newBtn = (
-    <Btn variant="primary" onClick={() => setNewListOpen(true)}>
-      <Plus />
-      New list
-      <Kbd onAccent className="max-sm:hidden">C</Kbd>
-    </Btn>
-  );
   const crumbs = [{ label: "Lists" }];
 
   if (lists.isError && !lists.data) {
     return (
       <Page crumbs={crumbs}>
-        <Panel>
           <EmptyState
             tone="error"
             icon={ServerCrash}
@@ -61,27 +48,24 @@ export function ListsPage() {
             description={lists.error instanceof Error ? lists.error.message : undefined}
             action={<Btn onClick={() => void lists.refetch()}>Retry</Btn>}
           />
-        </Panel>
       </Page>
     );
   }
   if (lists.isSuccess && all.length === 0) {
     return (
       <Page crumbs={crumbs}>
-        <Panel>
           <EmptyState
             icon={Layers}
             title="No lists yet"
             description="A list is one signup form. Create a newsletter or a waitlist, paste its embed snippet on your site, and confirmed signups show up here."
-            action={newBtn}
+            action={<NewListButton />}
           />
-        </Panel>
       </Page>
     );
   }
 
   return (
-    <Page crumbs={crumbs} actions={newBtn}>
+    <Page crumbs={crumbs} actions={<NewListButton />}>
       <div className="flex flex-wrap items-center gap-2.5">
         <Segmented<TypeFilter>
           ariaLabel="List type"
@@ -100,90 +84,91 @@ export function ListsPage() {
           aria-label="Filter lists by name or key"
         />
       </div>
-      <Panel className="min-w-0 overflow-hidden">
-        {lists.isPending ? (
-          <div className="space-y-2 p-3.5">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-7 w-full" />
-            ))}
-          </div>
-        ) : shown.length === 0 ? (
-          <EmptyState
-            compact
-            icon={SearchX}
-            title="No lists match"
-            description="Try a different type or search."
-            action={<Btn size="sm" onClick={() => setParams({ type: null, q: null }, { replace: false })}>Clear filters</Btn>}
-          />
-        ) : (
-          <TableScroll>
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Name</Th>
-                  <Th>Type</Th>
-                  <Th right>Confirmed</Th>
-                  <Th right>Pending</Th>
-                  <Th right>Unsubscribed</Th>
-                  <Th>Created</Th>
-                  <Th className="w-[112px]">30d signups</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((l) => {
-                  const s = stats.data?.list_series?.[l.list_key];
-                  return (
-                    <Tr key={l.list_key} className="cursor-pointer" onClick={() => navigate(paths.list(l.list_key))}>
-                      <Td>
-                        <Link
-                          to={paths.list(l.list_key)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-2 rounded-sm font-medium hover:underline"
-                        >
-                          <TypeDot type={l.type} />
-                          {l.name}
-                        </Link>
-                      </Td>
-                      <Td>
-                        <Tag>{typeLabel[l.type]}</Tag>
-                      </Td>
-                      <Td num>{fmtNum(l.confirmed)}</Td>
-                      <Td num className={cn(l.stale_pending > 0 ? "font-medium text-warning" : l.pending === 0 && "text-muted-foreground")}>
-                        <span className="inline-flex items-center gap-1.5">
-                          {l.stale_pending > 0 && (
-                            <span title={`${l.stale_pending} pending for more than 48 hours`} className="inline-flex">
-                              <StatusDot tone="warn" />
-                              <span className="sr-only">{l.stale_pending} stale</span>
-                            </span>
-                          )}
-                          {fmtNum(l.pending)}
-                        </span>
-                      </Td>
-                      <Td num className="text-muted-foreground">
-                        {fmtNum(l.unsubscribed)}
-                      </Td>
-                      <Td className="text-muted-foreground">{shortCreated(l.created_at)}</Td>
-                      <Td>
-                        {s ? (
-                          <Sparkline
-                            width={88}
-                            values={s}
-                            label={`${l.name}: ${fmtNum(s.reduce((a, b) => a + b, 0))} confirmed signups in the last 30 days`}
-                          />
-                        ) : stats.isPending ? (
-                          <Skeleton className="h-4 w-[88px]" />
-                        ) : (
-                          <span className="text-faint">—</span>
+      {lists.isPending ? (
+        <div className="space-y-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : shown.length === 0 ? (
+        <EmptyState
+          compact
+          icon={SearchX}
+          title="No lists match"
+          description="Try a different type or search."
+          action={<Btn size="sm" onClick={() => setParams({ type: null, q: null }, { replace: false })}>Clear filters</Btn>}
+        />
+      ) : (
+        // pulled out by the cell padding, so the text lines up with the page title
+        <TableScroll className="-mx-2.5 w-[calc(100%+20px)] max-w-none">
+          <Table>
+            <thead>
+              <tr>
+                <Th>Name</Th>
+                <Th className="max-md:hidden">Type</Th>
+                <Th right>Confirmed</Th>
+                <Th right>Pending</Th>
+                <Th right className="max-sm:hidden">
+                  Unsubscribed
+                </Th>
+                <Th className="pl-6 max-sm:hidden">Created</Th>
+                <Th className="w-[112px] max-sm:hidden">30d signups</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((l) => {
+                const s = stats.data?.list_series?.[l.list_key];
+                return (
+                  <Tr key={l.list_key} className="cursor-pointer" onClick={() => navigate(paths.list(l.list_key))}>
+                    <Td className="h-[46px] w-full max-w-0">
+                      <Link
+                        to={paths.list(l.list_key)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="block truncate rounded-sm font-[550]"
+                      >
+                        {l.name}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground md:hidden">{typeLabel[l.type]}</span>
+                    </Td>
+                    <Td className="text-muted-foreground max-md:hidden">{typeLabel[l.type]}</Td>
+                    <Td num className="font-[570]">
+                      {fmtNum(l.confirmed)}
+                    </Td>
+                    <Td num className={cn(l.stale_pending > 0 ? "font-[570] text-brand-text" : "text-muted-foreground")}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {l.stale_pending > 0 && (
+                          <span title={`${l.stale_pending} pending for more than 48 hours`} className="inline-flex">
+                            <StatusGlyph status="pending" />
+                            <span className="sr-only">{l.stale_pending} stale</span>
+                          </span>
                         )}
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </TableScroll>
-        )}
-      </Panel>
+                        {fmtNum(l.pending)}
+                      </span>
+                    </Td>
+                    <Td num className="text-muted-foreground max-sm:hidden">
+                      {fmtNum(l.unsubscribed)}
+                    </Td>
+                    <Td className="pl-6 text-muted-foreground max-sm:hidden">{shortCreated(l.created_at)}</Td>
+                    <Td className="max-sm:hidden">
+                      {s ? (
+                        <Sparkline
+                          width={88}
+                          values={s}
+                          label={`${l.name}: ${fmtNum(s.reduce((a, b) => a + b, 0))} confirmed signups in the last 30 days`}
+                        />
+                      ) : stats.isPending ? (
+                        <Skeleton className="h-4 w-[88px]" />
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        </TableScroll>
+      )}
     </Page>
   );
 }

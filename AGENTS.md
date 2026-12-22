@@ -42,4 +42,4 @@ There is no lint setup in either app. CI (`.github/workflows/ci.yml`) runs `go v
 - `BASE_URL` must be correct in env — confirm/unsubscribe links are built from it.
 - Rate limiting derives the client IP as `CF-Connecting-IP` → rightmost `X-Forwarded-For` hop (leftmost is spoofable) → socket address; `website` is a honeypot field on `/v1/subscribe`, not real data.
 - Broadcasts are intentionally out of scope for V1 (collection + double opt-in + welcome mail only).
-- `GET /version` (public) and the dashboard's `/version.json` report `{version, commit, build_time}`; `/health` also carries `version`/`commit`. The dashboard fetches the API's build on load and shows an amber "out of sync" when the two SHAs differ — that means only one container got the newest image.
+- `GET /version` (public) and the dashboard's `/version.json` report `{version, commit, build_time}`; `/health` also carries `version`/`commit`. The dashboard fetches the API's build on load and shows "Builds out of sync" (sidebar, Overview, Settings) when the two SHAs differ — that means only one container got the newest image.

@@ -6,18 +6,19 @@ export type BtnVariant = "default" | "primary" | "ghost" | "danger";
 export type BtnSize = "md" | "sm";
 
 /**
- * Button language from the mockups (.btn): 28px (md) / 24px (sm), 7px radius.
- * `btnClass` is exported so links can look like buttons.
+ * Button language: 32px (md) / 28px (sm). Ink for the one primary action, a soft fill
+ * otherwise. `btnClass` is exported so links can look like buttons.
  */
 export function btnClass({ variant = "default", size = "md" }: { variant?: BtnVariant; size?: BtnSize } = {}) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border font-medium transition-colors",
+    "inline-flex shrink-0 touch-manipulation select-none items-center justify-center gap-1.5 whitespace-nowrap font-[550]",
+    "transition-transform duration-[140ms] ease-out active:scale-[.97]",
     "disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[15px] [&_svg]:shrink-0",
-    size === "md" ? "h-7 px-2.5 text-[13px]" : "h-6 px-2 text-xs [&_svg]:size-3.5",
-    variant === "default" && "border-line bg-panel text-foreground hover:bg-hover",
-    variant === "primary" && "border-transparent bg-brand text-primary-foreground hover:brightness-110",
-    variant === "ghost" && "border-transparent bg-transparent text-muted-foreground hover:bg-hover hover:text-foreground",
-    variant === "danger" && "border-transparent bg-transparent text-danger hover:bg-danger-soft",
+    size === "md" ? "h-8 rounded-[9px] px-[13px] text-[13px]" : "h-7 rounded-lg px-2.5 text-xs [&_svg]:size-3.5",
+    variant === "default" && "bg-fill-2 text-foreground hover:bg-[color-mix(in_srgb,var(--fill-2),var(--text)_4%)]",
+    variant === "primary" && "bg-ink text-on-ink shadow-ink hover:bg-ink/90",
+    variant === "ghost" && "text-muted-foreground hover:bg-fill hover:text-foreground",
+    variant === "danger" && "text-danger hover:bg-danger-soft",
   );
 }
 
@@ -26,7 +27,7 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: BtnSize;
 }
 
-/** `<Btn variant="primary">New list <Kbd>C</Kbd></Btn>` */
+/** `<Btn variant="primary">Save</Btn>` */
 export const Btn = forwardRef<HTMLButtonElement, BtnProps>(function Btn(
   { variant, size, className, type = "button", ...rest },
   ref,
@@ -38,7 +39,7 @@ export function LinkBtn({ variant, size, className, ...rest }: LinkProps & { var
   return <Link className={cn(btnClass({ variant, size }), className)} {...rest} />;
 }
 
-/** Square icon-only button. `label` is required (aria-label + title). */
+/** Square icon-only button. `label` is required (aria-label). */
 export const IconBtn = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { label: string }>(
   function IconBtn({ label, className, type = "button", ...rest }, ref) {
     return (
@@ -47,7 +48,7 @@ export const IconBtn = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBu
         type={type}
         aria-label={label}
         className={cn(
-          "grid size-[26px] shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50 [&_svg]:size-[15px]",
+          "grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-transform duration-[140ms] ease-out hover:bg-fill-2 hover:text-foreground active:scale-[.92] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-[15px]",
           className,
         )}
         {...rest}

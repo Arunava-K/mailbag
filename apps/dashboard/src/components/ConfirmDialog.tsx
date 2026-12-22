@@ -46,19 +46,19 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent showCloseButton={false} className="gap-4 bg-panel p-5 sm:max-w-md">
-        <div className="space-y-1.5">
-          <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>
-          {description && <DialogDescription className="text-[13px] text-muted-foreground">{description}</DialogDescription>}
+      <DialogContent showCloseButton={false} className="gap-4 sm:max-w-[380px]">
+        <div className="space-y-1">
+          <DialogTitle className="text-[17px] leading-[1.3] font-[640] tracking-[-0.017em] break-words">{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </div>
         {children}
-        <div className="flex justify-end gap-2">
-          <Btn onClick={() => onOpenChange(false)} disabled={busy}>
+        <div className="mt-1 flex justify-end gap-2">
+          <Btn variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Btn>
           <Btn
-            variant={destructive ? "default" : "primary"}
-            className={destructive ? "border-transparent bg-danger text-primary-foreground hover:brightness-110" : undefined}
+            variant="primary"
+            className={destructive ? "bg-danger text-on-danger hover:bg-danger/90" : undefined}
             onClick={run}
             disabled={busy || confirmDisabled}
           >

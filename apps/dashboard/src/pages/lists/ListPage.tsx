@@ -83,7 +83,7 @@ export function ListPage({ listKey, tab }: { listKey: string; tab: ListTab }) {
       {tab === "contacts" ? (
         <ContactsTable key={list.list_key} scope={list} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--page-x) pt-4 pb-[calc(var(--tabbar-space)+40px)]">
           {tab === "activity" && <ActivityTab key={list.list_key} list={list} />}
           {tab === "embed" && <EmbedTab list={list} />}
           {tab === "email" && <EmailTab key={list.list_key} list={list} />}

@@ -39,6 +39,3 @@ export function prettyMetadata(raw: string): string {
     return raw;
   }
 }
-
-/** Sources that look like URL paths render monospace. */
-export const looksLikePath = (s: string) => s.startsWith("/");

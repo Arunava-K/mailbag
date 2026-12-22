@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Native <select> styled to match inputs (keeps full a11y and mobile pickers). */
-export const selectClass =
-  "h-8 w-full rounded-md border border-input bg-panel px-2.5 text-[13px] text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:opacity-50";
+/** Native <select> (see `.select` in index.css). Add `h-9 w-full` to sit beside form inputs. */
+export const selectClass = "select";
 
 /** Label + control + hint/error. `id` must match the control's id. */
 export function Field({
@@ -25,9 +24,9 @@ export function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={id} className="flex items-baseline gap-1.5 text-xs font-medium">
+      <label htmlFor={id} className="flex items-baseline gap-1.5 font-[550]">
         {label}
-        {optional && <span className="font-normal text-faint">optional</span>}
+        {optional && <span className="text-xs font-[450] text-faint">optional</span>}
       </label>
       {children}
       {error ? (

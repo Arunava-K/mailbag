@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ActivityFeed } from "./ActivityFeed";
 import { Btn } from "./Btn";
 import { EmptyState } from "./EmptyState";
-import { Panel } from "./Panel";
 
 export const ACTIVITY_TYPES: { value: ActivityType; label: string }[] = [
   { value: "signup", label: "Signups" },
@@ -41,8 +40,8 @@ export function TypeChips({ value, onChange }: { value: ActivityType[]; onChange
             aria-pressed={on}
             onClick={() => onChange(on ? value.filter((v) => v !== t.value) : [...value, t.value])}
             className={cn(
-              "h-7 rounded-[7px] border px-2.5 text-xs font-medium transition-colors",
-              on ? "border-transparent bg-brand-soft text-brand" : "border-line bg-panel text-muted-foreground hover:text-foreground",
+              "h-8 rounded-[9px] px-3 font-[530] transition-transform duration-[140ms] ease-out active:scale-[.97]",
+              on ? "bg-ink text-on-ink" : "bg-fill text-muted-foreground hover:text-foreground",
             )}
           >
             {t.label}
@@ -78,63 +77,57 @@ export function ActivityGroups({ listKey, types, showList = true }: { listKey?: 
 
   if (first.isPending) {
     return (
-      <Panel className="space-y-2 p-3.5">
+      <div className="space-y-2 pt-3">
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <Skeleton key={i} className="h-6 w-full" />
+          <Skeleton key={i} className="h-[30px] w-full" />
         ))}
-      </Panel>
+      </div>
     );
   }
   if (first.isError && feed.events.length === 0) {
     return (
-      <Panel>
-        <EmptyState
-          tone="error"
-          icon={ServerCrash}
-          title="Couldn't load activity"
-          description={first.error instanceof Error ? first.error.message : undefined}
-          action={<Btn onClick={() => void first.refetch()}>Retry</Btn>}
-        />
-      </Panel>
+      <EmptyState
+        tone="error"
+        icon={ServerCrash}
+        title="Couldn't load activity"
+        description={first.error instanceof Error ? first.error.message : undefined}
+        action={<Btn onClick={() => void first.refetch()}>Retry</Btn>}
+      />
     );
   }
   if (feed.events.length === 0) {
     return (
-      <Panel>
-        <EmptyState
-          icon={ActivityIcon}
-          title="No activity yet"
-          description="Signups, confirmations and unsubscribes will show up here as they happen."
-        />
-      </Panel>
+      <EmptyState
+        icon={ActivityIcon}
+        title="No activity yet"
+        description="Signups, confirmations and unsubscribes will show up here as they happen."
+      />
     );
   }
 
   const filtered = types.length > 0;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col">
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {feed.events.length} activity events loaded.
       </p>
       {groups.length === 0 ? (
-        <Panel>
-          <EmptyState
-            compact
-            title="No matching events in what's loaded"
-            description={feed.hasMore ? "Older events may match. Load more to keep looking." : "Try another event type."}
-          />
-        </Panel>
+        <EmptyState
+          compact
+          title="No matching events in what's loaded"
+          description={feed.hasMore ? "Older events may match. Load more to keep looking." : "Try another event type."}
+        />
       ) : (
         groups.map((g) => (
           <section key={g.key} aria-label={dayHeading(g.key)}>
-            <h3 className="mb-1.5 px-0.5 text-[11.5px] font-medium text-faint">{dayHeading(g.key)}</h3>
-            <Panel>
-              <ActivityFeed events={g.events} showList={showList} clock />
-            </Panel>
+            <h2 className="pointer-events-none sticky top-(--stick-top,0px) z-10 -mx-2.5 bg-linear-to-b from-background from-70% to-transparent px-2.5 pt-3.5 pb-1.5 text-xs font-[580] text-muted-foreground">
+              {dayHeading(g.key)}
+            </h2>
+            <ActivityFeed events={g.events} showList={showList} clock />
           </section>
         ))
       )}
-      <div className="flex flex-col items-center gap-2 pb-2">
+      <div className="flex flex-col items-center gap-2 pt-5">
         {filtered && (
           <p className="text-xs text-faint">
             Showing {shown.length} of {feed.events.length} loaded events

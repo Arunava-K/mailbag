@@ -1,169 +1,70 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import {
-  Activity,
-  ChevronDown,
-  LayoutDashboard,
-  List,
-  Lock,
-  Mail,
-  Monitor,
-  Moon,
-  Plus,
-  Search,
-  Settings,
-  Sun,
-  Users,
-} from "lucide-react";
-import { Link, useIsActive } from "@/lib/router";
+import { ChevronDown, Lock, Monitor, Settings } from "lucide-react";
+import { Link } from "@/lib/router";
 import { paths } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { fmtNum } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { useTheme, type ThemeMode } from "@/lib/theme";
-import { useApiStatus, useBuildDrift, useLists, type ApiStatus } from "@/lib/queries";
-import { buildLabel } from "@/lib/version";
+import { useLists } from "@/lib/queries";
 import type { MailList } from "@/lib/api";
 import { Kbd, modK } from "../Kbd";
-import { TypeDot } from "../TypeDot";
+import { Logo } from "../Logo";
 import { IconBtn } from "../Btn";
-import { NavItem, PendingBadge, RailLink, Tip } from "./SidebarParts";
+import { BarsIcon, ClockIcon, MoonIcon, PeopleIcon, PlusIcon, SearchIcon, SunIcon } from "../icons";
+import { NavItem, navRow, RailLink, railItem, Tip } from "./SidebarParts";
 import { useShell } from "./ShellContext";
+import { useSystemProblem, type SystemProblem } from "./useSystemProblem";
 
 const LISTS_OPEN_KEY = "mb-sidebar-lists-open";
 
-const statusText: Record<ApiStatus, string> = {
-  checking: "Checking API…",
-  online: "API online",
-  degraded: "API degraded",
-  offline: "API unreachable",
-};
-const ledClass: Record<ApiStatus, string> = {
-  checking: "bg-warning shadow-[0_0_0_3px_var(--warning-soft)]",
-  online: "bg-success shadow-[0_0_0_3px_var(--success-soft)]",
-  degraded: "bg-warning shadow-[0_0_0_3px_var(--warning-soft)]",
-  offline: "bg-danger shadow-[0_0_0_3px_var(--danger-soft)]",
-};
-
 const nextMode: Record<ThemeMode, ThemeMode> = { light: "dark", dark: "system", system: "light" };
-const modeIcon = { light: Sun, dark: Moon, system: Monitor };
+const modeIcon = { light: SunIcon, dark: MoonIcon, system: Monitor };
+const dotTone: Record<SystemProblem["tone"], string> = { warning: "bg-brand", danger: "bg-danger" };
 
-function useSidebarData() {
-  const lists = useLists();
-  const data = lists.data ?? [];
-  const pending = data.reduce((s, l) => s + l.pending, 0);
-  return { lists: data, pending, loaded: lists.isSuccess };
-}
-
-function ThemeButton() {
+function ThemeButton({ className }: { className?: string }) {
   const { mode, setMode } = useTheme();
   const Icon = modeIcon[mode];
+  const label = `Theme: ${mode}. Switch to ${nextMode[mode]}`;
   return (
-    <Tip label={`Theme: ${mode}. Switch to ${nextMode[mode]}`} side="top">
-      <IconBtn label={`Theme: ${mode}. Switch to ${nextMode[mode]}`} onClick={() => setMode(nextMode[mode])}>
+    <Tip label={label} side="top">
+      <IconBtn label={label} onClick={() => setMode(nextMode[mode])} className={className}>
         <Icon />
       </IconBtn>
     </Tip>
   );
 }
 
-function SystemCard({ onNavigate }: { onNavigate?: () => void }) {
-  const status = useApiStatus();
-  const { apiBuild, drift, dashboardBuild } = useBuildDrift();
-  const inSync = !drift && apiBuild && apiBuild.commit !== "none" && dashboardBuild.commit !== "none";
-  return (
-    <Link
-      to={paths.settings()}
-      onClick={onNavigate}
-      className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-2 hover:bg-hover"
-    >
-      <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", ledClass[status])} />
-      <span className="min-w-0 flex-1 leading-tight">
-        <b className="block text-xs font-medium">{statusText[status]}</b>
-        <span className="block truncate font-mono text-[11px] text-faint">{buildLabel(apiBuild)}</span>
-      </span>
-      {drift ? (
-        <span className="text-[11px] font-medium text-warning">out of sync</span>
-      ) : inSync ? (
-        <span className="text-[11px] text-faint">in sync</span>
-      ) : null}
-    </Link>
-  );
-}
-
-function AccountRow({ onNavigate }: { onNavigate?: () => void }) {
+function LockButton({ className }: { className?: string }) {
   const { lock } = useAuth();
   return (
-    <div className="flex items-center gap-2 pr-0.5 pl-1.5">
-      <span
-        aria-hidden
-        className="grid size-6 shrink-0 place-items-center rounded-full bg-brand text-[10.5px] font-semibold text-primary-foreground"
-      >
-        AD
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <b className="block text-[12.5px] font-medium">Admin</b>
-        <span className="block text-[11px] text-faint">this browser</span>
-      </span>
-      <ThemeButton />
-      <Tip label="Settings" side="top">
-        <Link
-          to={paths.settings()}
-          onClick={onNavigate}
-          aria-label="Settings"
-          className="grid size-[26px] place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground [&_svg]:size-[15px]"
+    <Tip label="Lock (forget admin key)" side="top">
+      <IconBtn label="Lock" onClick={lock} className={className}>
+        <Lock />
+      </IconBtn>
+    </Tip>
+  );
+}
+
+function ListRow({ list }: { list: MailList }) {
+  return (
+    <NavItem
+      to={paths.list(list.list_key)}
+      label={list.name}
+      right={
+        <small
+          title="confirmed"
+          className="shrink-0 text-[11.5px] font-medium text-faint tabular group-hover/item:text-muted-foreground group-aria-[current=page]/item:text-muted-foreground"
         >
-          <Settings />
-        </Link>
-      </Tip>
-      <Tip label="Lock (forget admin key)" side="top">
-        <IconBtn label="Lock" onClick={lock}>
-          <Lock />
-        </IconBtn>
-      </Tip>
-    </div>
-  );
-}
-
-function ListRow({ list, onNavigate }: { list: MailList; onNavigate?: () => void }) {
-  const to = paths.list(list.list_key);
-  const active = useIsActive(`/lists/${encodeURIComponent(list.list_key)}`);
-  return (
-    <Link
-      to={to}
-      onClick={onNavigate}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex h-[30px] items-center gap-[9px] rounded-md px-2 font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground",
-        active && "bg-panel text-foreground shadow-[0_0_0_1px_var(--line),0_1px_2px_rgb(0_0_0/0.04)] hover:bg-panel",
-      )}
-    >
-      <TypeDot type={list.type} className="size-2" />
-      <span className="min-w-0 flex-1 truncate">{list.name}</span>
-      {list.stale_pending > 0 && (
-        <span
-          role="img"
-          aria-label={`${list.stale_pending} pending for more than 48 hours`}
-          title={`${list.stale_pending} pending > 48h`}
-          className="size-1.5 shrink-0 rounded-full bg-warning"
-        />
-      )}
-      <span className="shrink-0 text-[11.5px] font-normal text-faint tabular" title="confirmed">
-        {fmtNum(list.confirmed)}
-      </span>
-    </Link>
-  );
-}
-
-function Logo({ className }: { className?: string }) {
-  return (
-    <span className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] bg-brand text-primary-foreground", className)}>
-      <Mail className="size-[15px]" strokeWidth={2} aria-hidden />
-    </span>
+          {fmtNum(list.confirmed)}
+        </small>
+      }
+    />
   );
 }
 
 const SIDEBAR_WIDTH_KEY = "mb-sidebar-width";
-const DEFAULT_WIDTH = 232;
+const DEFAULT_WIDTH = 212;
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 360;
 const COLLAPSE_WIDTH = 160;
@@ -188,9 +89,14 @@ function initialListsOpen() {
   }
 }
 
-/** Resizable desktop sidebar. `onNavigate` closes the mobile sheet after a link is followed. */
-function SidebarExpanded({ onNavigate }: { onNavigate?: () => void }) {
-  const { lists, pending, loaded } = useSidebarData();
+/** space between the floating panel and the window edge, and between it and the page */
+const INSET = 8;
+
+/** The full sidebar: logo, search, pages, lists, and settings at the foot. */
+function SidebarExpanded() {
+  const lists = useLists();
+  const data = lists.data ?? [];
+  const problem = useSystemProblem();
   const { setPaletteOpen, setNewListOpen } = useShell();
   const [open, setOpen] = useState(initialListsOpen);
   const toggleOpen = () => {
@@ -203,80 +109,66 @@ function SidebarExpanded({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col px-2 py-2.5">
-      <div className="flex items-center gap-[9px] px-1 pb-3">
+    <div className="flex h-full min-h-0 flex-col gap-0.5 px-2 pt-3 pb-2 select-none">
+      <div className="flex items-center gap-[9px] px-1.5 pb-3">
         <Logo />
-        <div className="min-w-0 flex-1 leading-tight">
-          <b className="block text-[13.5px] font-semibold">Mailbag</b>
-          <span className="text-[11.5px] text-faint">Steiner &amp; Co</span>
-        </div>
+        <b className="truncate text-sm font-[620] tracking-[-0.012em]">Mailbag</b>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          onNavigate?.();
-          setPaletteOpen(true);
-        }}
-        className="mb-3 flex h-[30px] items-center gap-[7px] rounded-[7px] border border-line bg-panel px-2 text-faint hover:bg-hover"
-      >
-        <Search className="size-[15px] shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">Search or jump to…</span>
+      <button type="button" onClick={() => setPaletteOpen(true)} className={navRow}>
+        <SearchIcon />
+        <span className="min-w-0 flex-1 truncate">Search</span>
         <Kbd>{modK}</Kbd>
       </button>
 
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-        <NavItem to={paths.overview()} exact icon={<LayoutDashboard />} label="Overview" hint="G O" onNavigate={onNavigate} />
-        <NavItem
-          to={paths.contacts()}
-          icon={<Users />}
-          label="Contacts"
-          hint="G C"
-          right={<PendingBadge n={pending} />}
-          onNavigate={onNavigate}
-        />
-        <NavItem to={paths.activity()} icon={<Activity />} label="Activity" hint="G A" onNavigate={onNavigate} />
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5">
+        <NavItem to={paths.overview()} exact icon={<BarsIcon />} label="Overview" />
+        <NavItem to={paths.contacts()} icon={<PeopleIcon />} label="Contacts" />
+        <NavItem to={paths.activity()} icon={<ClockIcon />} label="Activity" />
 
-        <div className="mt-3.5 flex h-[26px] shrink-0 items-center gap-1 pr-1 pl-2 text-[11.5px] font-medium text-faint">
+        <div className="flex shrink-0 items-center justify-between gap-1 px-2 pt-3.5 pb-[3px] text-[11.5px] font-[550] text-faint">
           <button
             type="button"
             onClick={toggleOpen}
             aria-expanded={open}
             aria-controls="sidebar-lists"
-            className="flex flex-1 items-center gap-1 rounded text-left hover:text-foreground"
+            className="flex flex-1 items-center gap-1 rounded-md text-left hover:text-foreground"
           >
             Lists
             <ChevronDown className={cn("size-3 transition-transform", !open && "-rotate-90")} aria-hidden />
           </button>
           <Tip label="New list" keys="C" side="bottom">
-            <IconBtn label="New list" onClick={() => setNewListOpen(true)} className="size-[22px]">
-              <Plus />
+            <IconBtn label="New list" onClick={() => setNewListOpen(true)} className="-my-1 -mr-1 size-6 rounded-md">
+              <PlusIcon />
             </IconBtn>
           </Tip>
         </div>
 
-        <div id="sidebar-lists" className="min-h-0 overflow-y-auto" hidden={!open}>
-          {lists.map((l) => (
-            <ListRow key={l.list_key} list={l} onNavigate={onNavigate} />
+        <div id="sidebar-lists" className="-mx-2 flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2 py-px [scrollbar-width:none]" hidden={!open}>
+          {data.map((l) => (
+            <ListRow key={l.list_key} list={l} />
           ))}
-          {loaded && lists.length === 0 && <p className="px-2 py-1.5 text-xs text-faint">No lists yet</p>}
+          {lists.isSuccess && data.length === 0 && <p className="px-2 py-1.5 text-xs text-faint">No lists yet</p>}
         </div>
-        <NavItem
-          to={paths.lists()}
-          exact
-          icon={<List />}
-          label="All lists"
-          muted
-          hint="G L"
-          onNavigate={onNavigate}
-          className="mt-0.5"
-        />
+        <NavItem to={paths.lists()} exact label="All lists" className="font-[450] text-faint hover:text-foreground" />
       </nav>
 
-      <div className="mt-auto flex flex-col gap-1.5 pt-2">
-        <SystemCard onNavigate={onNavigate} />
-        <div className="mx-0.5 my-1 h-px bg-line" />
-        <AccountRow onNavigate={onNavigate} />
+      <div className="mt-auto flex flex-col gap-0.5 pt-2">
+        {problem && (
+          <Link to={paths.settings()} className={navRow}>
+            <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+              <span className={cn("size-[7px] rounded-full", dotTone[problem.tone])} />
+            </span>
+            <span role="status" className="min-w-0 flex-1 truncate text-foreground">
+              {problem.text}
+            </span>
+          </Link>
+        )}
+        <div className="flex items-center gap-0.5">
+          <NavItem to={paths.settings()} icon={<Settings className="size-4 shrink-0 [stroke-width:2.25]" aria-hidden />} label="Settings" className="min-w-0 flex-1" />
+          <ThemeButton />
+          <LockButton />
+        </div>
       </div>
     </div>
   );
@@ -284,59 +176,58 @@ function SidebarExpanded({ onNavigate }: { onNavigate?: () => void }) {
 
 /** 56px collapsed rail: icons with tooltips. */
 function SidebarRail() {
-  const { lists, pending } = useSidebarData();
+  const lists = useLists();
+  const problem = useSystemProblem();
   const { setPaletteOpen, setNewListOpen } = useShell();
-  const status = useApiStatus();
   return (
-    <div className="flex h-full min-h-0 flex-col items-center gap-0.5 py-2.5">
-      <div className="mb-2">
+    <div className="flex h-full min-h-0 flex-col items-center gap-0.5 pt-3 pb-2 select-none">
+      <div className="mb-3 flex h-[26px] items-center">
         <Logo />
       </div>
-      <Tip label="Search or jump to…" keys={modK}>
-        <IconBtn label="Search" onClick={() => setPaletteOpen(true)} className="mb-1.5 size-[34px] border border-line bg-panel">
-          <Search />
-        </IconBtn>
+      <Tip label="Search" keys={modK}>
+        <button type="button" aria-label="Search" onClick={() => setPaletteOpen(true)} className={railItem}>
+          <SearchIcon />
+        </button>
       </Tip>
-      <RailLink to={paths.overview()} exact label="Overview" keys="G O">
-        <LayoutDashboard />
-      </RailLink>
-      <RailLink
-        to={paths.contacts()}
-        label={pending > 0 ? `Contacts · ${fmtNum(pending)} pending` : "Contacts"}
-        keys="G C"
-        dot={pending > 0}
-      >
-        <Users />
-      </RailLink>
-      <RailLink to={paths.activity()} label="Activity" keys="G A">
-        <Activity />
-      </RailLink>
-      <div className="my-2 h-px w-7 bg-line" aria-hidden />
-      <div className="flex min-h-0 flex-col items-center gap-0.5 overflow-y-auto">
-        {lists.map((l) => (
-          <RailLink key={l.list_key} to={paths.list(l.list_key)} label={l.name} dot={l.stale_pending > 0}>
-            <TypeDot type={l.type} />
-          </RailLink>
-        ))}
-      </div>
-      <Tip label="New list" keys="C">
-        <IconBtn label="New list" onClick={() => setNewListOpen(true)} className="size-[34px]">
-          <Plus />
-        </IconBtn>
-      </Tip>
-      <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-        <Tip label={statusText[status]}>
-          <Link to={paths.settings()} aria-label={statusText[status]} className="grid size-[26px] place-items-center rounded-md hover:bg-hover">
-            <span aria-hidden className={cn("size-[7px] rounded-full", ledClass[status])} />
-          </Link>
-        </Tip>
-        <ThemeButton />
-        <RailLink to={paths.settings()} label="Settings">
-          <Settings />
+      <nav aria-label="Main" className="flex min-h-0 flex-col items-center gap-0.5">
+        <RailLink to={paths.overview()} exact label="Overview" keys="G O">
+          <BarsIcon />
         </RailLink>
-        <span aria-hidden className="mt-1 grid size-6 place-items-center rounded-full bg-brand text-[10.5px] font-semibold text-primary-foreground">
-          AD
-        </span>
+        <RailLink to={paths.contacts()} label="Contacts" keys="G C">
+          <PeopleIcon />
+        </RailLink>
+        <RailLink to={paths.activity()} label="Activity" keys="G A">
+          <ClockIcon />
+        </RailLink>
+        <div className="my-1.5 h-px w-6 shrink-0 bg-line" aria-hidden />
+        <div className="flex min-h-0 flex-col items-center gap-0.5 overflow-y-auto p-px [scrollbar-width:none]">
+          {(lists.data ?? []).map((l) => (
+            <RailLink key={l.list_key} to={paths.list(l.list_key)} label={l.name}>
+              <span aria-hidden className="text-[13px] font-semibold">
+                {Array.from(l.name.trim())[0]?.toUpperCase()}
+              </span>
+            </RailLink>
+          ))}
+        </div>
+        <Tip label="New list" keys="C">
+          <button type="button" aria-label="New list" onClick={() => setNewListOpen(true)} className={railItem}>
+            <PlusIcon />
+          </button>
+        </Tip>
+      </nav>
+      <div className="mt-auto flex flex-col items-center gap-0.5 pt-2">
+        {problem && (
+          <Tip label={problem.text}>
+            <Link to={paths.settings()} aria-label={problem.text} className={railItem}>
+              <span aria-hidden className={cn("size-[7px] rounded-full", dotTone[problem.tone])} />
+            </Link>
+          </Tip>
+        )}
+        <RailLink to={paths.settings()} label="Settings" keys="G S">
+          <Settings className="size-4 [stroke-width:2.25]" aria-hidden />
+        </RailLink>
+        <ThemeButton className="size-8" />
+        <LockButton className="size-8" />
       </div>
     </div>
   );
@@ -348,7 +239,7 @@ export function Sidebar() {
   const [width, setWidth] = useState(initialSidebarWidth);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [settling, setSettling] = useState(false);
-  const aside = useRef<HTMLElement | null>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
   const settleTimer = useRef<number | null>(null);
   const drag = useRef<{
     pointerId: number;
@@ -393,7 +284,7 @@ export function Sidebar() {
     if (drag.current || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.preventDefault();
     interruptSettle();
-    const currentWidth = aside.current?.getBoundingClientRect().width ?? (collapsed ? RAIL_WIDTH : width);
+    const currentWidth = panel.current?.getBoundingClientRect().width ?? (collapsed ? RAIL_WIDTH : width);
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
@@ -464,44 +355,47 @@ export function Sidebar() {
 
   return (
     <aside
-      ref={aside}
       aria-label="Sidebar"
       style={{
-        width: panelWidth,
-        transition: settling ? "width 200ms cubic-bezier(0.32, 0.72, 0, 1)" : undefined,
+        width: panelWidth + INSET * 2,
+        transition: settling ? "width 200ms var(--ease-out)" : undefined,
       }}
-      className="relative hidden shrink-0 border-r border-line bg-side lg:block"
+      className="relative hidden shrink-0 p-2 lg:block"
     >
-      {previewing ? (
-        <>
-          <div
-            aria-hidden={expandedOpacity > 0.5}
-            inert={expandedOpacity > 0.5}
-            className="absolute inset-0"
-            style={{
-              opacity: 1 - expandedOpacity,
-              pointerEvents: expandedOpacity > 0.5 ? "none" : "auto",
-              transition: settling ? "opacity 120ms ease-out" : undefined,
-            }}
-          >
-            <SidebarRail />
-          </div>
-          <div
-            aria-hidden={expandedOpacity <= 0.5}
-            inert={expandedOpacity <= 0.5}
-            className="absolute inset-0"
-            style={{
-              opacity: expandedOpacity,
-              pointerEvents: expandedOpacity > 0.5 ? "auto" : "none",
-              transition: settling ? "opacity 120ms ease-out" : undefined,
-            }}
-          >
-            <SidebarExpanded />
-          </div>
-        </>
-      ) : (
-        <div className="h-full">{collapsed ? <SidebarRail /> : <SidebarExpanded />}</div>
-      )}
+      <div ref={panel} className="relative h-full overflow-hidden rounded-xl bg-side shadow-[inset_0_0_0_0.5px_var(--line)]">
+        {previewing ? (
+          <>
+            <div
+              aria-hidden={expandedOpacity > 0.5}
+              inert={expandedOpacity > 0.5}
+              className="absolute inset-0"
+              style={{
+                opacity: 1 - expandedOpacity,
+                pointerEvents: expandedOpacity > 0.5 ? "none" : "auto",
+                transition: settling ? "opacity 120ms ease-out" : undefined,
+              }}
+            >
+              <SidebarRail />
+            </div>
+            <div
+              aria-hidden={expandedOpacity <= 0.5}
+              inert={expandedOpacity <= 0.5}
+              className="absolute inset-0"
+              style={{
+                opacity: expandedOpacity,
+                pointerEvents: expandedOpacity > 0.5 ? "auto" : "none",
+                transition: settling ? "opacity 120ms ease-out" : undefined,
+              }}
+            >
+              <SidebarExpanded />
+            </div>
+          </>
+        ) : collapsed ? (
+          <SidebarRail />
+        ) : (
+          <SidebarExpanded />
+        )}
+      </div>
       <div
         role="separator"
         tabIndex={0}
@@ -524,23 +418,20 @@ export function Sidebar() {
           setWidth(DEFAULT_WIDTH);
         }}
         className={cn(
-          "group/resize absolute inset-y-0 -right-1 z-30 w-2 touch-none focus-visible:outline-none",
+          "group/resize absolute inset-y-2 right-0.5 z-30 flex w-3 touch-none items-center justify-center focus-visible:outline-none",
           collapsed ? "cursor-pointer" : "cursor-col-resize",
         )}
       >
         <span
           aria-hidden
           className={cn(
-            "absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors",
-            dragging ? "bg-brand" : "bg-transparent group-hover/resize:bg-brand/60 group-focus-visible/resize:bg-brand/60",
+            "h-9 w-1 rounded-full transition-opacity",
+            dragging
+              ? "bg-brand opacity-100"
+              : "bg-faint opacity-0 group-hover/resize:opacity-60 group-focus-visible/resize:bg-brand group-focus-visible/resize:opacity-100",
           )}
         />
       </div>
     </aside>
   );
-}
-
-/** Sidebar body for the mobile sheet. */
-export function SidebarSheetBody({ onNavigate }: { onNavigate: () => void }) {
-  return <SidebarExpanded onNavigate={onNavigate} />;
 }
