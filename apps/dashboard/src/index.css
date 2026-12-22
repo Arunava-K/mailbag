@@ -30,7 +30,7 @@
   --brand-soft: rgb(240 97 13 / 0.08);
   --fill: rgb(20 20 30 / 0.05);
   --fill-2: rgb(20 20 30 / 0.085);
-  --danger: #c8321f;
+  --danger: #c2301d;
   --danger-soft: #fdeae7;
   --on-danger: #ffffff;
   --success: #1a7a4a;
@@ -1195,9 +1195,10 @@
   }
 }
 
-/* attention strip: its states are stacked and cross-fade */
+/* attention strip: its states share one cell, so it keeps the tallest one's height, and cross-fade */
 .ov-need {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 64px;
   margin-top: 22px;
   overflow: hidden;
@@ -1205,6 +1206,7 @@
   background: var(--side);
 }
 .ov-face {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1214,9 +1216,6 @@
     filter 0.2s ease;
 }
 .ov-face:not([data-on]) {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
   opacity: 0;
   filter: blur(3px);
   pointer-events: none;
@@ -1240,6 +1239,37 @@
 .ov-actions {
   display: flex;
   gap: 8px;
+}
+/* a mail server can say a lot: cut short here, all of it on hover and on the contact */
+.ov-why {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* narrow: buttons go under the words, which get the width and a second line for the reason */
+@container ov (max-width: 36rem) {
+  .ov-need {
+    min-height: calc(3lh + 74px);
+  }
+  .ov-face {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+  .ov-face p {
+    flex-basis: 0;
+  }
+  .ov-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+  .ov-why {
+    display: -webkit-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 .ov-ring {
   flex: none;
