@@ -25,7 +25,7 @@ npm run typecheck      # tsc --noEmit
 npm run build          # tsc && vite build
 ```
 
-There is no lint setup in either app. CI (`.github/workflows/ci.yml`) runs `go vet` + `go test` and dashboard typecheck + build on every PR and push to main — keep it green. Go tests live in `internal/handlers/handlers_test.go` (in-memory SQLite via `db.EnsureSchema`, mailer in skip mode); add handler tests there.
+There is no lint setup in either app. CI (`.github/workflows/ci.yml`) runs `go vet` + `go test` and dashboard typecheck + build on every PR and push to main — keep it green. Go tests live in `internal/handlers/handlers_test.go` (in-memory SQLite via `db.EnsureSchema`, sending to the fake SMTP server in `internal/smtptest`); add handler tests there.
 
 ## Deploy model — do not break this
 
@@ -38,7 +38,11 @@ There is no lint setup in either app. CI (`.github/workflows/ci.yml`) runs `go v
 
 - `VITE_MAILBAG_URL` is baked into the dashboard JS **at Docker build time** (prod URL is hardcoded in the workflow as `PROD_API_URL`; defaults to `/api` locally). Changing the prod API URL means changing the workflow, not just compose.
 - DB mode switch: if `TURSO_DATABASE_URL` is set, Turso is used and the `/data` SQLite volume is ignored; otherwise local SQLite in `DATA_DIR`. Schema is in `internal/db/db.go`.
-- If `SMTP_HOST` is empty, mail sends are logged and skipped, but the double opt-in flow still works (confirm token lands in the DB). Per-list `provider: smtp|plunk` selects the sender.
+- If `SMTP_HOST` is empty, nothing is sent and the contact is marked failed ("Sending isn't set up"), but the double opt-in flow still works (confirm token lands in the DB). Per-list `provider: smtp|plunk` selects the sender.
+- GET/HEAD on `/v1/confirm` and `/v1/unsubscribe` must never change state (mail scanners open links); only the POST from the page's button does. The pages are server-rendered, script-free (`internal/handlers/pages.go`), and copy the dashboard's colour tokens.
+- Don't add `form-action` to their CSP: browsers apply it to the redirect after the form, breaking `confirm_redirect`.
+- Every send goes through `deliver` (`internal/handlers/links.go`) so its outcome lands in `contacts.mail_state`. Local SQLite has one connection: never hold rows or a transaction open across a send or another query.
+- Unsubscribe links are signed with `settings.link_secret`. Unsigned ones are honoured only for contacts older than `settings.signed_links_since` (emails sent before signing).
 - `BASE_URL` must be correct in env — confirm/unsubscribe links are built from it.
 - Rate limiting derives the client IP as `CF-Connecting-IP` → rightmost `X-Forwarded-For` hop (leftmost is spoofable) → socket address; `website` is a honeypot field on `/v1/subscribe`, not real data.
 - Broadcasts are intentionally out of scope for V1 (collection + double opt-in + welcome mail only).

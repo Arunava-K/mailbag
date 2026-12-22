@@ -5,6 +5,8 @@ import type { BuildInfo } from "./version";
 export type ListType = "newsletter" | "waitlist";
 export type Provider = "smtp" | "plunk";
 export type ContactStatus = "confirmed" | "pending" | "unsubscribed";
+/** outcome of the last email we tried to send a contact; null from before it was recorded */
+export type MailState = "sending" | "sent" | "failed";
 
 export interface MailList {
   list_key: string;
@@ -22,6 +24,8 @@ export interface MailList {
   created_at: string;
   /** pending contacts older than 48h */
   stale_pending: number;
+  /** pending contacts whose confirmation failed to send; absent from older APIs */
+  mail_failed?: number;
 }
 
 export interface Contact {
@@ -34,6 +38,10 @@ export interface Contact {
   list_key: string;
   list_name: string;
   unsubscribed_at: string | null;
+  /** the three mail fields are absent from older APIs */
+  mail_state?: MailState | null;
+  mail_error?: string | null;
+  mail_at?: string | null;
 }
 
 export interface DayCount {
@@ -91,7 +99,13 @@ export interface BulkContact {
 
 export interface BulkResult {
   ok: number;
-  failed: { list_key: string; email: string; error: string }[];
+  failed: BulkFailure[];
+}
+
+export interface BulkFailure extends BulkContact {
+  error: string;
+  /** "mail_failed" when the email couldn't be sent; other failures have none */
+  code?: string;
 }
 
 export interface CreateListInput {
@@ -127,9 +141,11 @@ export function collectorUrl(): string {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -140,7 +156,8 @@ async function req<T>(path: string, key: string, init?: RequestInit): Promise<T>
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, (body as { error?: string }).error || `request failed (${res.status})`);
+    const { error, code } = body as { error?: string; code?: string };
+    throw new ApiError(res.status, error || `request failed (${res.status})`, code);
   }
   return (await res.json()) as T;
 }
@@ -152,6 +169,8 @@ export interface ContactsQuery {
   q?: string;
   /** only pending contacts older than N hours */
   pendingOlderThan?: number;
+  /** only pending contacts whose email failed to send */
+  mailFailed?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -203,6 +222,7 @@ export const api = {
     if (q.status) p.set("status", q.status);
     if (q.q) p.set("q", q.q);
     if (q.pendingOlderThan) p.set("pending_older_than", String(q.pendingOlderThan));
+    if (q.mailFailed) p.set("mail", "failed");
     return req<{ total: number; contacts: Contact[] }>(`/admin/contacts?${p}`, key);
   },
   bulkContacts: (key: string, action: BulkAction, contacts: BulkContact[]) =>

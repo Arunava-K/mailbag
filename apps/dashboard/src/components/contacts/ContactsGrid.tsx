@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { TriangleAlert } from "lucide-react";
 import type { Contact } from "@/lib/api";
 import { sourceOf } from "@/lib/contactMeta";
 import { contactId, type ContactRef } from "@/lib/contactRef";
@@ -39,6 +40,14 @@ function Status({ c }: { c: Contact }) {
       <StatusLabel status="confirmed">
         <span className="sr-only">{statusText.confirmed}</span>
       </StatusLabel>
+    );
+  }
+  if (c.status === "pending" && c.mail_state === "failed") {
+    return (
+      <span className="inline-flex items-center gap-1.5 align-middle text-xs font-[530] text-danger">
+        <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+        Email failed
+      </span>
     );
   }
   if (c.status === "pending") {
@@ -161,7 +170,17 @@ export function ContactsGrid({
                     {c.email}
                   </button>
                 </td>
-                <td role="cell" className="ct-status tabular" title={c.status === "confirmed" && c.confirmed_at ? `Confirmed ${fullTime(c.confirmed_at)}` : undefined}>
+                <td
+                  role="cell"
+                  className="ct-status tabular"
+                  title={
+                    c.status === "confirmed" && c.confirmed_at
+                      ? `Confirmed ${fullTime(c.confirmed_at)}`
+                      : c.status === "pending" && c.mail_state === "failed"
+                        ? (c.mail_error ?? undefined)
+                        : undefined
+                  }
+                >
                   <Status c={c} />
                 </td>
                 {showList && (

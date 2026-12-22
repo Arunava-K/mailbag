@@ -58,7 +58,7 @@ function Form({ list, onClose }: { list: MailList; onClose: () => void }) {
         <p role="status" className="rounded-[10px] bg-fill px-3 py-2 text-xs">
           {result.status === "confirmed"
             ? `${result.email} is already confirmed on this list.`
-            : `${result.email} is now pending. A confirmation email was sent if mail is configured; you can also confirm it by hand from its contact panel.`}{" "}
+            : `${result.email} is now pending, and its confirmation email is being sent. Open the contact to see whether it went out, or to confirm it by hand.`}{" "}
           <LinkBtn to={paths.contact(list.list_key, result.email)} variant="ghost" size="sm" onClick={onClose} className="-my-1 text-brand-text">
             Open contact
           </LinkBtn>

@@ -2,21 +2,23 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { api, type BulkContact } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtNum } from "@/lib/format";
-import { useBulkContacts } from "@/lib/queries";
+import { useResendMany } from "@/lib/queries";
 import { useToast } from "@/lib/toast";
 
 /** "never confirmed" means pending for longer than this */
 const STALE_HOURS = 48;
-const CHUNK = 500;
+/** the most contacts one page of the list returns */
+const PAGE = 500;
 export const UNDO_MS = 5000;
 const STORE = "mb-resend-stale";
 
 export type ResendState =
   | { phase: "idle"; error?: string }
   | { phase: "wait"; count: number; since: number }
-  | { phase: "sending"; count: number }
+  /** `sent` is missing until we know who is being sent to */
+  | { phase: "sending"; count: number; sent?: number }
   | { phase: "done"; sent: number }
-  | { phase: "partial"; sent: number; total: number; failed: BulkContact[] };
+  | { phase: "partial"; sent: number; total: number; failed: BulkContact[]; why: string };
 
 /** the last resend that reached anyone */
 export interface Reminder {
@@ -61,7 +63,7 @@ export function useResend(): Resend {
 export function ResendProvider({ children }: { children: ReactNode }) {
   const { adminKey } = useAuth();
   const toast = useToast();
-  const bulk = useBulkContacts();
+  const resendMany = useResendMany();
   const [state, setState] = useState<ResendState>({ phase: "idle" });
   const [reminder, setReminder] = useState(readReminder);
   // the ref is the truth: two clicks in one frame must not both see "idle"
@@ -85,21 +87,14 @@ export function ResendProvider({ children }: { children: ReactNode }) {
   };
 
   const deliver = async (targets: BulkContact[], total: number, already: number) => {
-    let sent = 0;
-    let why = "";
-    const failed: BulkContact[] = [];
-    for (let i = 0; i < targets.length; i += CHUNK) {
-      try {
-        const r = await bulk.mutateAsync({ action: "resend", contacts: targets.slice(i, i + CHUNK) });
-        sent += r.ok;
-        why ||= r.failed[0]?.error ?? "";
-        failed.push(...r.failed.map(({ list_key, email }) => ({ list_key, email })));
-      } catch (e) {
-        why = e instanceof Error ? e.message : "request failed";
-        failed.push(...targets.slice(i));
-        break;
-      }
-    }
+    const count = targets.length;
+    go({ phase: "sending", count, sent: 0 });
+    const r = await resendMany(targets, (sent) => go({ phase: "sending", count, sent }));
+    const sent = r.ok;
+    // confirmed or deleted since the list was read: nobody to retry
+    const failed = r.failed.filter((f) => f.code || !["already confirmed", "unknown contact", "unknown list"].includes(f.error));
+    const why = (failed.find((f) => f.code) ?? failed[0])?.error ?? "";
+    total -= r.failed.length - failed.length;
     const reached = already + sent;
     if (sent > 0) {
       const last = { at: Date.now(), sent: reached };
@@ -110,9 +105,9 @@ export function ResendProvider({ children }: { children: ReactNode }) {
         /* blocked storage: remembered until reload */
       }
     }
-    if (!failed.length) finish({ phase: "done", sent: reached });
-    else if (!reached) finish({ phase: "idle", error: `Nothing was sent: ${why}` });
-    else finish({ phase: "partial", sent: reached, total, failed });
+    if (!failed.length) finish(reached ? { phase: "done", sent: reached } : { phase: "idle", error: "Nobody is waiting any more" });
+    else if (!reached) finish({ phase: "idle", error: `Nothing was sent. ${why}` });
+    else finish({ phase: "partial", sent: reached, total, failed: failed.map(({ list_key, email }) => ({ list_key, email })), why });
   };
 
   const send = async () => {
@@ -120,10 +115,10 @@ export function ResendProvider({ children }: { children: ReactNode }) {
     go({ phase: "sending", count: current.current.count });
     const targets: BulkContact[] = [];
     try {
-      for (let offset = 0; ; offset += CHUNK) {
-        const page = await api.contacts(adminKey, { pendingOlderThan: STALE_HOURS, limit: CHUNK, offset });
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await api.contacts(adminKey, { pendingOlderThan: STALE_HOURS, limit: PAGE, offset });
         targets.push(...page.contacts.map((c) => ({ list_key: c.list_key, email: c.email })));
-        if (page.contacts.length < CHUNK || targets.length >= page.total) break;
+        if (page.contacts.length < PAGE || targets.length >= page.total) break;
       }
     } catch (e) {
       return finish({ phase: "idle", error: `Nothing was sent: ${e instanceof Error ? e.message : "request failed"}` });

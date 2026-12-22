@@ -18,10 +18,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("db: %v", err)
 	}
-	db.PurgeExpiredTokens(database) // catch up on anything that expired while down
+	db.FailInterruptedSends(database)
+	db.PurgeOldTokens(database) // catch up on anything that aged out while down
 	go func() {
 		for range time.NewTicker(time.Hour).C {
-			db.PurgeExpiredTokens(database)
+			db.PurgeOldTokens(database)
 		}
 	}()
 	m := mailer.New(cfg)

@@ -30,8 +30,14 @@ export function matchRoute(pathname: string): Route {
 /** Path builders. Use these instead of string literals. */
 export const paths = {
   overview: () => "/",
-  contacts: (q: { list?: string; status?: string; q?: string; stale?: boolean } = {}) =>
-    withQuery("/contacts", { list: q.list, status: q.status, q: q.q, stale: q.stale ? "1" : undefined }),
+  contacts: (q: { list?: string; status?: string; q?: string; stale?: boolean; mailFailed?: boolean } = {}) =>
+    withQuery("/contacts", {
+      list: q.list,
+      status: q.status,
+      q: q.q,
+      stale: q.stale ? "1" : undefined,
+      mail: q.mailFailed ? "failed" : undefined,
+    }),
   /** A contact's drawer, in its list's contacts tab. */
   contact: (listKey: string, email: string) => withQuery(`/lists/${encodeURIComponent(listKey)}`, { contact: email }),
   activity: () => "/activity",

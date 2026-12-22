@@ -68,14 +68,16 @@ function ResendStrip({ stale }: { stale: number }) {
       <p className="sr-only" role="status">
         {state.phase === "wait" && `Sending to ${people(count)} in ${UNDO_MS / 1000} seconds. Undo is available.`}
         {state.phase === "done" && `Sent to ${people(state.sent)}`}
-        {state.phase === "partial" && `Sent to ${fmtNum(state.sent)} of ${fmtNum(state.total)}`}
+        {state.phase === "partial" && `Sent to ${fmtNum(state.sent)} of ${fmtNum(state.total)}. ${state.why}`}
         {state.phase === "idle" && state.error}
       </p>
       <Face on={state.phase === "idle"}>
         <p>
           <b>{stale === 1 ? "1 person" : `${fmtNum(stale)} people`} never confirmed</b>
           {state.phase === "idle" && state.error ? (
-            <span className="text-danger">{state.error}</span>
+            <span className="ov-why text-danger" title={state.error}>
+              {state.error}
+            </span>
           ) : reminded ? (
             `Reminded ${age === "now" ? "just now" : `${age} ago`}`
           ) : (
@@ -102,7 +104,11 @@ function ResendStrip({ stale }: { stale: number }) {
         {state.phase === "wait" && <Ring since={state.since} />}
         <p>
           <b>Sending to {people(count)}</b>
-          {state.phase === "sending" ? "Sending now." : "Nothing has gone out yet."}
+          {state.phase !== "sending"
+            ? "Nothing has gone out yet."
+            : state.sent === undefined
+              ? "Sending now."
+              : `${fmtNum(state.sent)} of ${fmtNum(state.count)} sent`}
         </p>
         {state.phase !== "sending" && (
           <span className="ov-actions">
@@ -136,7 +142,9 @@ function ResendStrip({ stale }: { stale: number }) {
               <b>
                 Sent to {fmtNum(state.sent)} of {fmtNum(state.total)}
               </b>
-              {fmtNum(state.failed.length)} didn't go out.
+              <span className="ov-why" title={state.why}>
+                {fmtNum(state.failed.length)} didn't go out. <span className="text-danger">{state.why}</span>
+              </span>
             </p>
             <span className="ov-actions">
               <Btn variant="ghost" onClick={dismiss}>
@@ -157,13 +165,28 @@ function ResendStrip({ stale }: { stale: number }) {
 export function Attention({ lists }: { lists: MailList[] }) {
   const { apiBuild, dashboardBuild, drift } = useBuildDrift();
   const stale = lists.reduce((s, l) => s + l.stale_pending, 0);
+  const failing = lists.filter((l) => (l.mail_failed ?? 0) > 0);
+  const unsent = failing.reduce((s, l) => s + (l.mail_failed ?? 0), 0);
   const plain = lists.filter((l) => !l.welcome_subject.trim() || !l.welcome_body.trim());
 
   return (
     <>
       <ResendStrip stale={stale} />
-      {(plain.length > 0 || drift) && (
+      {(unsent > 0 || plain.length > 0 || drift) && (
         <ul className="ov-notes">
+          {unsent > 0 && (
+            <li>
+              <Link to={paths.contacts({ mailFailed: true })}>
+                <span>
+                  <b className="!text-danger">
+                    {unsent === 1 ? "1 confirmation email" : `${fmtNum(unsent)} confirmation emails`} didn't go out
+                  </b>{" "}
+                  {failing.map((l) => l.name).join(", ")}
+                </span>
+                <ChevronRight aria-hidden />
+              </Link>
+            </li>
+          )}
           {plain.length > 0 && (
             <li>
               <Link to={plain.length === 1 ? paths.list(plain[0].list_key, "email") : paths.lists()}>
