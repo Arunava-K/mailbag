@@ -7,9 +7,6 @@ interface ShellState {
   collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
   toggleCollapsed: () => void;
-  /** < 1024px: sidebar sheet */
-  mobileNavOpen: boolean;
-  setMobileNavOpen: (o: boolean) => void;
   paletteOpen: boolean;
   setPaletteOpen: (o: boolean) => void;
   newListOpen: boolean;
@@ -26,7 +23,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       return false;
     }
   });
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newListOpen, setNewListOpen] = useState(false);
 
@@ -40,8 +36,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const toggleCollapsed = useCallback(() => setCollapsed((c) => !c), []);
   const value = useMemo(
-    () => ({ collapsed, setCollapsed, toggleCollapsed, mobileNavOpen, setMobileNavOpen, paletteOpen, setPaletteOpen, newListOpen, setNewListOpen }),
-    [collapsed, toggleCollapsed, mobileNavOpen, paletteOpen, newListOpen],
+    () => ({ collapsed, setCollapsed, toggleCollapsed, paletteOpen, setPaletteOpen, newListOpen, setNewListOpen }),
+    [collapsed, toggleCollapsed, paletteOpen, newListOpen],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

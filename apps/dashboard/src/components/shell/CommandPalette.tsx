@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Activity, CornerDownLeft, LayoutDashboard, List, Lock, Monitor, PanelLeft, Plus, Search, Settings, SunMoon, Users } from "lucide-react";
+import { CornerDownLeft, Lock, Monitor, PanelLeft, Settings, SunMoon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { navigate } from "@/lib/router";
 import { paths } from "@/lib/routes";
@@ -9,8 +9,8 @@ import { useContacts, useLists } from "@/lib/queries";
 import { fmtNum } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Kbd } from "../Kbd";
-import { TypeDot } from "../TypeDot";
-import { StatusDot, statusTone } from "../StatusLabel";
+import { BarsIcon, ClockIcon, LinesIcon, PeopleIcon, PlusIcon } from "../icons";
+import { StatusGlyph } from "../StatusGlyph";
 import { useShell } from "./ShellContext";
 
 type Group = "Pages" | "Lists" | "Actions" | "Contacts";
@@ -44,7 +44,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const ic = "size-[15px]";
+const ic = "size-4";
 
 function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -72,20 +72,20 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const items = useMemo<Item[]>(() => {
     const all: Item[] = [
-      { id: "p-overview", group: "Pages", label: "Overview", icon: <LayoutDashboard className={ic} />, hint: "G O", run: go(paths.overview()) },
-      { id: "p-contacts", group: "Pages", label: "Contacts", icon: <Users className={ic} />, hint: "G C", run: go(paths.contacts()) },
-      { id: "p-activity", group: "Pages", label: "Activity", icon: <Activity className={ic} />, hint: "G A", run: go(paths.activity()) },
-      { id: "p-lists", group: "Pages", label: "All lists", icon: <List className={ic} />, hint: "G L", run: go(paths.lists()) },
+      { id: "p-overview", group: "Pages", label: "Overview", icon: <BarsIcon />, hint: "G O", run: go(paths.overview()) },
+      { id: "p-contacts", group: "Pages", label: "Contacts", icon: <PeopleIcon />, hint: "G C", run: go(paths.contacts()) },
+      { id: "p-activity", group: "Pages", label: "Activity", icon: <ClockIcon />, hint: "G A", run: go(paths.activity()) },
+      { id: "p-lists", group: "Pages", label: "All lists", icon: <LinesIcon />, hint: "G L", run: go(paths.lists()) },
       { id: "p-settings", group: "Pages", label: "Settings", icon: <Settings className={ic} />, hint: "G S", run: go(paths.settings()) },
       ...(lists.data ?? []).map<Item>((l) => ({
         id: `l-${l.list_key}`,
         group: "Lists",
         label: l.name,
         sub: <span className="tabular">{fmtNum(l.confirmed)} confirmed</span>,
-        icon: <TypeDot type={l.type} className="mx-[3px]" />,
+        icon: <LinesIcon />,
         run: go(paths.list(l.list_key)),
       })),
-      { id: "a-new", group: "Actions", label: "New list", icon: <Plus className={ic} />, hint: "C", run: act(() => setNewListOpen(true)) },
+      { id: "a-new", group: "Actions", label: "New list", icon: <PlusIcon />, hint: "C", run: act(() => setNewListOpen(true)) },
       { id: "a-theme", group: "Actions", label: "Toggle theme", sub: "light / dark", icon: <SunMoon className={ic} />, run: act(toggle) },
       { id: "a-system", group: "Actions", label: "Use system theme", icon: <Monitor className={ic} />, run: act(() => setMode("system")) },
       { id: "a-sidebar", group: "Actions", label: "Collapse or expand sidebar", icon: <PanelLeft className={ic} />, hint: "⌘\\", run: act(toggleCollapsed) },
@@ -99,7 +99,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           group: "Contacts" as const,
           label: c.email,
           sub: c.list_name,
-          icon: <StatusDot tone={statusTone[c.status]} className="mx-1.5" />,
+          icon: <StatusGlyph status={c.status} />,
           run: go(paths.contact(c.list_key, c.email)),
         }))
       : [];
@@ -125,31 +125,27 @@ function Palette({ onClose }: { onClose: () => void }) {
   let idx = -1;
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-line-2 px-3.5">
-        <Search className="size-4 shrink-0 text-faint" aria-hidden />
-        <input
-          autoFocus
-          role="combobox"
-          aria-expanded
-          aria-controls="palette-list"
-          aria-activedescendant={items[cursor] ? `palette-opt-${cursor}` : undefined}
-          aria-autocomplete="list"
-          aria-label="Search pages, lists, actions and contacts"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={onKey}
-          placeholder="Search or jump to…"
-          className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
-        />
-        <Kbd>esc</Kbd>
-      </div>
-      <div ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[min(55svh,420px)] overflow-y-auto p-1.5">
+      <input
+        autoFocus
+        role="combobox"
+        aria-expanded
+        aria-controls="palette-list"
+        aria-activedescendant={items[cursor] ? `palette-opt-${cursor}` : undefined}
+        aria-autocomplete="list"
+        aria-label="Search pages, lists, actions and contacts"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={onKey}
+        placeholder="Search people, lists and pages"
+        className="h-12 w-full shrink-0 bg-transparent px-[18px] text-base font-[480] tracking-[-0.012em] outline-none placeholder:text-faint focus-visible:outline-none"
+      />
+      <div ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[min(55svh,420px)] overflow-y-auto border-t border-line p-1.5 [scrollbar-width:none]">
         {GROUPS.map((g) => {
           const rows = items.filter((i) => i.group === g);
           if (rows.length === 0) return null;
           return (
             <div key={g} role="group" aria-label={g}>
-              <div aria-hidden className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-faint">
+              <div aria-hidden className="px-3 pt-2 pb-1 text-[11.5px] font-[550] text-faint">
                 {g}
               </div>
               {rows.map((it) => {
@@ -165,14 +161,18 @@ function Palette({ onClose }: { onClose: () => void }) {
                     aria-selected={on}
                     onMouseMove={() => setCursor(i)}
                     onClick={it.run}
-                    className={cn("flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5", on ? "bg-hover" : "")}
+                    className={cn(
+                      "flex h-9 cursor-default items-center gap-2.5 rounded-[9px] px-3 font-medium",
+                      on && "bg-ink text-on-ink [&_[data-glyph]]:text-current [&_[data-glyph]_i]:border-current",
+                    )}
                   >
-                    <span className="grid w-[15px] shrink-0 place-items-center text-muted-foreground">{it.icon}</span>
-                    <span className="min-w-0 truncate">{it.label}</span>
-                    {it.sub && <span className="min-w-0 truncate text-xs text-faint">{it.sub}</span>}
-                    <span className="flex-1" />
-                    {it.hint && <Kbd>{it.hint}</Kbd>}
-                    {on && !it.hint && <CornerDownLeft className="size-3.5 text-faint" aria-hidden />}
+                    <span className={cn("grid w-4 shrink-0 place-items-center", on ? "opacity-75" : "text-muted-foreground")}>{it.icon}</span>
+                    <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                    <span className={cn("flex max-w-[45%] shrink-0 items-center gap-2 pl-2 text-xs", on ? "opacity-75" : "text-faint")}>
+                      {it.sub && <span className="truncate">{it.sub}</span>}
+                      {it.hint && <Kbd className="text-current">{it.hint}</Kbd>}
+                      {on && !it.hint && <CornerDownLeft className="size-3.5 shrink-0" aria-hidden />}
+                    </span>
                   </div>
                 );
               })}
@@ -180,15 +180,16 @@ function Palette({ onClose }: { onClose: () => void }) {
           );
         })}
         {searching && !items.some((i) => i.group === "Contacts") && (
-          <p className="px-2.5 py-2 text-xs text-faint" role="status">
+          <p className="px-3 py-2 text-xs text-faint" role="status">
             {contacts.isError ? "Contact search failed." : contactsSettled ? `No contacts match “${debounced}”.` : "Searching contacts…"}
           </p>
         )}
-        {items.length === 0 && !searching && <p className="px-2.5 py-6 text-center text-xs text-faint">Nothing matches “{q}”.</p>}
+        {items.length === 0 && !searching && <p className="px-3 py-6 text-center text-xs text-faint">Nothing matches “{q}”.</p>}
       </div>
-      <div className="flex items-center gap-3 border-t border-line-2 px-3.5 py-2 text-[11px] text-faint max-sm:hidden">
+      <div className="flex items-center gap-3 border-t border-line px-[18px] py-2 text-[11px] text-faint max-sm:hidden">
         <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate</span>
         <span><Kbd>↵</Kbd> open</span>
+        <span><Kbd>esc</Kbd> close</span>
         <span className="ml-auto">Type 2+ letters to search contacts</span>
       </div>
     </>
@@ -200,10 +201,7 @@ export function CommandPalette() {
   const { paletteOpen, setPaletteOpen } = useShell();
   return (
     <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
-      <DialogContent
-        showCloseButton={false}
-        className="top-[12svh] translate-y-0 gap-0 overflow-hidden bg-panel p-0 sm:max-w-xl"
-      >
+      <DialogContent showCloseButton={false} data-palette="">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">Search pages, lists, actions and contacts. Use arrow keys and Enter.</DialogDescription>
         <Palette onClose={() => setPaletteOpen(false)} />
