@@ -12,6 +12,3 @@ export function useMediaQuery(query: string): boolean {
     () => false,
   );
 }
-
-/** True at the lg breakpoint (1024px) and up: sidebar is docked, drawers are inline. */
-export const useIsDesktop = () => useMediaQuery("(min-width: 1024px)");

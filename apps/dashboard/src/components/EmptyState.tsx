@@ -21,18 +21,11 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center text-center", compact ? "gap-1.5 px-4 py-8" : "gap-2 px-6 py-14", className)}>
-      {Icon && (
-        <span
-          aria-hidden
-          className={cn("mb-1 grid size-9 place-items-center rounded-lg", tone === "error" ? "bg-danger-soft text-danger" : "bg-hover text-muted-foreground")}
-        >
-          <Icon className="size-[18px]" />
-        </span>
-      )}
-      <p className="text-[13px] font-medium">{title}</p>
-      {description && <p className="max-w-sm text-xs text-muted-foreground">{description}</p>}
-      {action && <div className="mt-2 flex items-center gap-2">{action}</div>}
+    <div className={cn("flex flex-col items-center justify-center text-center", compact ? "px-4 py-8" : "px-6 py-[72px]", className)}>
+      {Icon && <Icon aria-hidden className={cn("mb-3 size-5", tone === "error" ? "text-danger" : "text-faint")} />}
+      <p className="text-[15px] font-semibold tracking-[-0.012em]">{title}</p>
+      {description && <p className="mt-1 max-w-sm text-balance text-muted-foreground">{description}</p>}
+      {action && <div className="mt-3.5 flex items-center gap-2">{action}</div>}
     </div>
   );
 }

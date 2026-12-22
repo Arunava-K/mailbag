@@ -1,25 +1,21 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { ContactStatus } from "@/lib/api";
+import { StatusGlyph } from "./StatusGlyph";
 
-export type StatusTone = "ok" | "warn" | "off";
-
-const toneText: Record<StatusTone, string> = { ok: "text-success", warn: "text-warning", off: "text-off" };
-const toneBg: Record<StatusTone, string> = { ok: "bg-success", warn: "bg-warning", off: "bg-off" };
-
-export const statusTone: Record<ContactStatus, StatusTone> = { confirmed: "ok", pending: "warn", unsubscribed: "off" };
+/** Only pending asks for attention, so only pending is coloured. */
+const tone: Record<ContactStatus, string> = {
+  confirmed: "text-muted-foreground",
+  pending: "font-[530] text-brand-text",
+  unsubscribed: "text-faint",
+};
 export const statusText: Record<ContactStatus, string> = {
   confirmed: "Confirmed",
   pending: "Pending",
   unsubscribed: "Unsubscribed",
 };
 
-/** 6px status dot. Decorative; pair with text. */
-export function StatusDot({ tone, className }: { tone: StatusTone; className?: string }) {
-  return <i aria-hidden className={cn("inline-block size-1.5 shrink-0 rounded-full", toneBg[tone], className)} />;
-}
-
-/** Dot + text for a contact status: confirmed = green, pending = amber, unsubscribed = grey. */
+/** Glyph + text for a contact status. */
 export function StatusLabel({
   status,
   children,
@@ -30,10 +26,9 @@ export function StatusLabel({
   children?: ReactNode;
   className?: string;
 }) {
-  const tone = statusTone[status];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", toneText[tone], className)}>
-      <StatusDot tone={tone} />
+    <span className={cn("inline-flex items-center gap-1.5 align-middle text-xs", tone[status], className)}>
+      <StatusGlyph status={status} />
       {children ?? statusText[status]}
     </span>
   );

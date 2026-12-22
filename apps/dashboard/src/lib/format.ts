@@ -1,3 +1,7 @@
+import type { ListType } from "./api";
+
+export const typeLabel: Record<ListType, string> = { newsletter: "Newsletter", waitlist: "Waitlist" };
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** API timestamps are "YYYY-MM-DD HH:MM:SS" in UTC. Parse them as UTC. */
@@ -21,15 +25,6 @@ export function agoShort(iso: string | null, now = Date.now()): string {
   return shortDate(d);
 }
 
-/** "2m ago", "3d ago", "Oct 12". For tables. */
-export function relTime(iso: string | null, now = Date.now()): string {
-  const d = parseTs(iso);
-  if (!d) return "—";
-  const a = agoShort(iso, now);
-  if (a === "now") return "just now";
-  return /^\d+[mhdw]$/.test(a) ? `${a} ago` : a;
-}
-
 /** Full local date-time for tooltips. */
 export function fullTime(iso: string | null): string {
   const d = parseTs(iso);
@@ -46,29 +41,21 @@ export function shortDay(day: string): string {
   return m && d ? `${MONTHS[m - 1]} ${d}` : day;
 }
 
+const LONG_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "2026-12-11" -> "Friday, Dec 11" (calendar day, no timezone shifts). */
+export function longDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return `${LONG_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${shortDay(day)}`;
+}
+
 const nf = new Intl.NumberFormat("en-US");
 export const fmtNum = (n: number): string => nf.format(n);
-
-/** 0.874 -> "87.4%" */
-export function fmtPct(ratio: number): string {
-  return `${(ratio * 100).toFixed(1)}%`;
-}
 
 /** Hours since a timestamp, or null. */
 export function hoursSince(iso: string | null, now = Date.now()): number | null {
   const d = parseTs(iso);
   return d ? Math.floor((now - d.getTime()) / 3600000) : null;
-}
-
-/** Elapsed time between two instants, compact: "<1m", "35m", "2h 10m", "52h", "3d 4h". */
-export function fmtDuration(ms: number): string {
-  const m = Math.floor(Math.max(0, ms) / 60000);
-  if (m < 1) return "<1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
-  const d = Math.floor(h / 24);
-  return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
 /** Local "14:32". */

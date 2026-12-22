@@ -4,107 +4,142 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens. Source of truth: the approved mockups (base.css).
+ * Design tokens. Source of truth: the approved prototype.
  * Components never use raw colours: everything goes through these variables.
  * Stock shadcn names (--background, --card, --primary ...) are mapped onto the
- * palette so components/ui/* inherit it. Extra tokens: --brand (the one
- * accent), --faint, --line-2, --sel, --kbd, --off, --success, --warning,
- * --waitlist (+ -soft), --bulk-*.
+ * palette so components/ui/* inherit it. Ink is the action colour; --brand (the
+ * one accent, orange) marks data, focus and anything that needs attention.
  */
 :root {
   --radius: 0.625rem;
 
-  --bg: #fbfbfa;
+  --bg: #ffffff;
   --panel: #ffffff;
-  --side: #f4f4f2;
-  --line: #e7e6e2;
-  --line-2: #f0efec;
-  --text: #1b1b1a;
-  --muted-text: #6b6a66;
-  --faint: #9c9b96;
-  --brand: #5b5bd6;
-  --brand-soft: #eeeefc;
-  --success: #2b9a63;
-  --success-soft: #e7f4ec;
-  --warning: #b57c00;
-  --warning-soft: #fbf2dc;
-  --waitlist: #d9822b;
-  --waitlist-soft: #fbeedd;
-  --off: #a3a29d;
-  --danger: #d23f3f;
-  --danger-soft: #fbe9e9;
-  --hover: #f1f1ee;
-  --sel: #f1f1fd;
-  --kbd: #eaeae6;
-  --bulk-bg: #1b1b1a;
-  --bulk-fg: #ededeb;
-  --bulk-danger: #f28b8b;
-  --scrim: rgb(20 20 19 / 0.42);
+  --popover-bg: #ffffff;
+  --side: #f4f4f6;
+  --line: rgb(20 20 30 / 0.085);
+  --line-2: rgb(20 20 30 / 0.06);
+  --text: #18181b;
+  --muted-text: #5d5d66;
+  --faint: #66666f;
+  --ink: #1b1b1f;
+  --on-ink: #ffffff;
+  --brand: #f0610d;
+  --brand-tint: #ffbb8f;
+  --brand-text: #b4430a;
+  --brand-soft: rgb(240 97 13 / 0.08);
+  --fill: rgb(20 20 30 / 0.05);
+  --fill-2: rgb(20 20 30 / 0.085);
+  --danger: #c8321f;
+  --danger-soft: #fdeae7;
+  --on-danger: #ffffff;
+  --success: #1a7a4a;
+  --scrim: rgb(12 12 16 / 0.28);
+
+  /* materials, edges and depth */
+  --mat-t: rgb(248 248 250 / 0.88);
+  --mat-p: rgb(249 249 251 / 0.95);
+  --edge: rgb(255 255 255 / 0.9);
+  --sh-1: 0 0 0 0.5px rgb(20 20 30 / 0.12), 0 1px 2px rgb(20 20 30 / 0.07);
+  --sh-2: 0 0 0 0.5px rgb(20 20 30 / 0.12), 0 2px 6px rgb(20 20 30 / 0.05), 0 18px 44px -8px rgb(20 20 30 / 0.2);
+  --sh-ink: 0 1px 2px rgb(0 0 0 / 0.14);
+  --sh-toast: 0 10px 30px -6px rgb(0 0 0 / 0.35);
+
+  /* the current nav row and the segmented control's thumb sit above their track */
+  --nav-on: #ffffff;
+  --thumb: #ffffff;
+
+  /* app icon (components/Logo.tsx) */
+  --logo-from: #ff9447;
+  --logo-to: #ec5706;
+  --logo-flap: #ee5d0c;
+  --logo-paper: #ffffff;
+  --logo-shadow: rgb(150 55 0 / 0.28);
+
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2366666f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+
+  /* layout: every page shares these, so titles, rows and toolbars line up */
+  --page-x: 20px;
+  --header-h: 60px;
+  /* room the floating tab bar takes at the bottom (0 once the sidebar is docked) */
+  --tabbar-bottom: max(16px, env(safe-area-inset-bottom));
+  --tabbar-space: calc(var(--tabbar-bottom) + 54px);
 
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--panel);
   --card-foreground: var(--text);
-  --popover: var(--panel);
+  --popover: var(--popover-bg);
   --popover-foreground: var(--text);
-  --primary: var(--brand);
-  --primary-foreground: #ffffff;
-  --secondary: var(--hover);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-ink);
+  --secondary: var(--fill);
   --secondary-foreground: var(--text);
-  --muted: var(--hover);
+  --muted: var(--fill);
   --muted-foreground: var(--muted-text);
-  --accent: var(--hover);
+  --accent: var(--fill);
   --accent-foreground: var(--text);
   --destructive: var(--danger);
   --border: var(--line);
   --input: var(--line);
   --ring: var(--brand);
-  --chart-1: var(--brand);
-  --chart-2: var(--success);
-  --chart-3: var(--warning);
-  --chart-4: var(--waitlist);
-  --chart-5: var(--off);
-  --sidebar: var(--side);
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--brand);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--hover);
-  --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--brand);
 }
 
 .dark {
-  --bg: #111110;
-  --panel: #181817;
-  --side: #141413;
-  --line: #2a2a27;
-  --line-2: #212120;
-  --text: #ededeb;
-  --muted-text: #a3a29c;
-  --faint: #706f6a;
-  --brand: #8383f2;
-  --brand-soft: #25254a;
+  --bg: #17171a;
+  --panel: #17171a;
+  --popover-bg: #242428;
+  --side: #212125;
+  --line: rgb(255 255 255 / 0.085);
+  --line-2: rgb(255 255 255 / 0.06);
+  --text: #f3f3f5;
+  --muted-text: #adadb7;
+  --faint: #9898a2;
+  --ink: #f3f3f5;
+  --on-ink: #18181b;
+  --brand: #ff7526;
+  --brand-tint: #7d421d;
+  --brand-text: #ff9c66;
+  --brand-soft: rgb(255 117 38 / 0.12);
+  --fill: rgb(255 255 255 / 0.06);
+  --fill-2: rgb(255 255 255 / 0.1);
+  --danger: #ff8272;
+  --danger-soft: #43211d;
+  --on-danger: #2a0d09;
   --success: #3dd68c;
-  --success-soft: #133022;
-  --warning: #f1b53d;
-  --warning-soft: #33280f;
-  --waitlist: #d9822b;
-  --waitlist-soft: #3a2711;
-  --off: #6f6e6a;
-  --danger: #f07272;
-  --danger-soft: #3a1c1c;
-  --hover: #1e1e1d;
-  --sel: #1d1d33;
-  --kbd: #262624;
-  --bulk-bg: #2a2a28;
-  --bulk-fg: #ededeb;
-  --bulk-danger: #f28b8b;
-  --scrim: rgb(0 0 0 / 0.6);
+  --scrim: rgb(0 0 0 / 0.5);
+
+  --mat-t: rgb(42 42 47 / 0.88);
+  --mat-p: rgb(34 34 38 / 0.95);
+  --edge: rgb(255 255 255 / 0.09);
+  --sh-1: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.4);
+  --sh-2: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 2px 6px rgb(0 0 0 / 0.3), 0 22px 50px -8px rgb(0 0 0 / 0.65);
+
+  --nav-on: rgb(255 255 255 / 0.1);
+  --thumb: #3a3a40;
+
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239898a2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+@media (min-width: 640px) {
+  :root {
+    --page-x: 24px;
+    --header-h: 56px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --page-x: 36px;
+    --tabbar-space: 0px;
+  }
+}
+
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* 13px base: stock components use text-sm / text-xs */
@@ -131,43 +166,33 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-fill: var(--fill);
+  --color-fill-2: var(--fill-2);
   --color-faint: var(--faint);
   --color-line: var(--line);
   --color-line-2: var(--line-2);
   --color-panel: var(--panel);
   --color-side: var(--side);
-  --color-hover: var(--hover);
-  --color-sel: var(--sel);
-  --color-kbd: var(--kbd);
-  --color-off: var(--off);
   --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-waitlist: var(--waitlist);
-  --color-waitlist-soft: var(--waitlist-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --color-bulk: var(--bulk-bg);
-  --color-bulk-foreground: var(--bulk-fg);
-  --color-bulk-danger: var(--bulk-danger);
-  --color-scrim: var(--scrim);
+  --color-on-danger: var(--on-danger);
+  --color-material: var(--mat-t);
+  --color-nav-on: var(--nav-on);
+  --color-thumb: var(--thumb);
+
+  --shadow-1: var(--sh-1);
+  --shadow-2: var(--sh-2);
+  --shadow-ink: var(--sh-ink);
+  --shadow-toast: var(--sh-toast);
+  /* a floating material surface: the deep shadow plus the lit top edge */
+  --shadow-float: var(--sh-2), inset 0 0.5px 0 var(--edge);
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
@@ -176,7 +201,9 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
   }
   html {
     color-scheme: light;
@@ -187,9 +214,11 @@
   body {
     @apply bg-background text-foreground font-sans;
     font-size: 13px;
+    font-weight: 450;
     line-height: 1.45;
-    letter-spacing: -0.003em;
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
@@ -197,31 +226,267 @@
   }
   :focus-visible {
     outline: 2px solid var(--brand);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  /* code is read and copied character by character */
+  code,
+  pre,
+  textarea {
+    font-variant-ligatures: none;
+  }
+}
+
+@layer components {
+  /* Native <select>: keeps full a11y and the mobile pickers. */
+  .select {
+    appearance: none;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--fill) var(--chevron) no-repeat right 8px center / 14px;
+    padding: 0 28px 0 10px;
+    color: var(--text);
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+  .select:disabled {
+    opacity: 0.5;
+  }
+  .select option {
+    background: var(--popover-bg);
+  }
+
+  /* Sticky page header: content blurs and fades as it passes under. */
+  .scroll-edge {
+    isolation: isolate;
+  }
+  .scroll-edge::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -14px;
+    background: linear-gradient(var(--bg) 55%, color-mix(in srgb, var(--bg) 72%, transparent));
+    backdrop-filter: blur(14px) saturate(160%);
+    mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+    pointer-events: none;
+  }
+
+  /* A highlighted table row is one rounded shape, and the rules touching it step aside. */
+  .rows tbody tr:hover > *,
+  .rows tbody tr:has(+ tr:hover) > * {
+    border-bottom-color: transparent;
+  }
+  .rows tbody tr:hover > :first-child {
+    border-radius: 9px 0 0 9px;
+  }
+  .rows tbody tr:hover > :last-child {
+    border-radius: 0 9px 9px 0;
+  }
 }
 
 ::selection {
-  background: var(--brand-soft);
+  background: var(--brand-tint);
   color: var(--text);
 }
 
-/* Slim scrollbars driven by tokens */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+/*
+ * Stock shadcn components, restyled through their data-slot. Unlayered on
+ * purpose: these have to win over the utilities baked into components/ui/*.
+ */
+[data-slot="dialog-overlay"],
+[data-slot="sheet-overlay"] {
+  background: var(--scrim);
+}
+[data-slot="dialog-overlay"][data-state="open"] {
+  animation: fade-in 200ms ease;
+}
+[data-slot="dialog-overlay"][data-state="closed"] {
+  animation: fade-out 130ms ease forwards;
+}
+[data-slot="dialog-content"] {
+  border: 0;
+  border-radius: 16px;
+  background: var(--popover-bg);
+  box-shadow: var(--sh-2);
+  padding: 20px;
+}
+[data-slot="dialog-content"] > [data-slot="dialog-close"] {
+  top: 16px;
+  right: 16px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--muted-text);
+  opacity: 1;
+}
+[data-slot="dialog-content"] > [data-slot="dialog-close"] svg {
+  width: 14px;
+  height: 14px;
+}
+[data-slot="dialog-content"][data-state="open"] {
+  animation: dialog-in 240ms var(--ease-out);
+}
+[data-slot="dialog-content"][data-state="closed"] {
+  animation: dialog-out 130ms ease forwards;
 }
 
+/* The command palette is used all day: it appears and goes with no motion at all. */
+[data-slot="dialog-content"][data-palette] {
+  top: 92px;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, calc(100% - 32px));
+  max-width: none;
+  translate: -50% 0;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--mat-p);
+  backdrop-filter: blur(36px) saturate(190%);
+  box-shadow: var(--sh-2), inset 0 0.5px 0 var(--edge);
+  animation: none;
+}
+[data-slot="dialog-overlay"]:has(+ [data-palette]) {
+  background: transparent;
+  animation: none;
+}
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-palette] {
+    top: 60px;
+  }
+}
+
+[data-slot="tooltip-content"] {
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 520;
+  animation-duration: 125ms;
+}
+[data-slot="tooltip-content"] > span:has(> .rotate-45) {
+  display: none;
+}
+
+[data-slot="input"],
+[data-slot="textarea"] {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--fill);
+  box-shadow: none;
+}
+[data-slot="input"] {
+  height: 36px;
+  padding-inline: 11px;
+}
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 0;
+}
+[data-slot="input"][aria-invalid="true"],
+[data-slot="textarea"][aria-invalid="true"] {
+  border-color: var(--danger);
+}
+[data-slot="input"]::placeholder,
+[data-slot="textarea"]::placeholder {
+  color: var(--faint);
+}
+[data-slot="skeleton"] {
+  background: var(--fill);
+}
+
+/* Toasts enter and leave through the bottom; transitions, so they can be interrupted. */
+.toast {
+  transition:
+    opacity 0.26s ease,
+    transform 0.26s var(--ease-out);
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(calc(100% + 18px));
+  }
+}
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(calc(100% + 18px));
+  transition-duration: 0.16s;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    filter: blur(4px);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+    filter: blur(4px);
+  }
+}
+
+/*
+ * Reduced motion keeps fades and drops movement. Something that must still
+ * progress over time (a hold or countdown fill) opts out with data-motion="keep".
+ */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not([data-motion="keep"]),
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, visibility, color, background-color, border-color !important;
     scroll-behavior: auto !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+  }
+  [data-slot="dialog-content"]:not([data-palette])[data-state="open"] {
+    animation: fade-in 120ms ease;
+  }
+  [data-slot="dialog-content"]:not([data-palette])[data-state="closed"] {
+    animation: fade-out 120ms ease forwards;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  .dark {
+    --mat-t: var(--side);
+    --mat-p: var(--side);
+  }
+  *,
+  *::before {
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    --line: rgb(128 128 140 / 0.6);
+    --line-2: rgb(128 128 140 / 0.45);
+    --muted-text: var(--text);
+    --faint: var(--text);
   }
 }

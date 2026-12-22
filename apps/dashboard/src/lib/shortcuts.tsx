@@ -73,7 +73,7 @@ export function GlobalShortcuts() {
   return null;
 }
 
-/** Reference list shown on Settings. Keep in sync with the handlers here, in table/useRowNav and in Drawer/BulkBar. */
+/** Reference list shown on Settings. Keep in sync with the handlers here, in table/useRowNav and in contacts/SidePanel and table/BulkBar. */
 export const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = [
   {
     title: "Anywhere",
