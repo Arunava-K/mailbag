@@ -1,60 +1,47 @@
-import { useEffect, type ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, type ReactNode } from "react";
 import { dialogOpen, isTyping } from "@/lib/keys";
-import { Kbd } from "../Kbd";
-
-export interface BulkAction {
-  label: string;
-  icon: ReactNode;
-  onClick: () => void;
-  danger?: boolean;
-  disabled?: boolean;
-}
+import { cn } from "@/lib/utils";
+import { IconBtn } from "../Btn";
+import { CloseIcon } from "../icons";
 
 /**
  * Floating action bar for selected rows. Render inside a `relative` container (the table area);
- * it pins to the bottom centre. Hidden when count is 0. Esc calls onClear.
+ * it rises from the bottom centre, above the tab bar on small screens, and leaves the same way.
+ * Esc calls onClear, ahead of anything else listening for it.
  */
-export function BulkBar({ count, actions, onClear }: { count: number; actions: BulkAction[]; onClear: () => void }) {
+export function BulkBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+  // keeps its last number while it slides out
+  const shown = useRef(count);
+  if (count > 0) shown.current = count;
+
   useEffect(() => {
     if (count === 0) return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isTyping(e) && !dialogOpen()) onClear();
+      const box = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
+      if (e.key !== "Escape" || (!box && isTyping(e)) || dialogOpen()) return;
+      e.preventDefault();
+      onClear();
     };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
   }, [count, onClear]);
 
-  if (count === 0) return null;
   return (
-    <div
-      role="toolbar"
-      aria-label="Bulk actions"
-      className="absolute bottom-[18px] left-1/2 z-20 flex h-[38px] max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[10px] bg-bulk pr-1.5 pl-3.5 text-bulk-foreground shadow-[0_8px_30px_rgb(0_0_0/0.35),0_0_0_1px_rgb(255_255_255/0.08)] animate-in fade-in slide-in-from-bottom-2 duration-150"
-    >
-      <b role="status" className="font-medium whitespace-nowrap">
-        {count} selected
-      </b>
-      <span aria-hidden className="mx-1.5 h-[18px] w-px bg-white/15" />
-      {actions.map((a) => (
-        <button
-          key={a.label}
-          type="button"
-          onClick={a.onClick}
-          disabled={a.disabled}
-          className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium whitespace-nowrap hover:bg-white/10 disabled:opacity-50 [&_svg]:size-[15px]",
-            a.danger ? "text-bulk-danger" : "text-bulk-foreground",
-          )}
-        >
-          {a.icon}
-          {a.label}
-        </button>
-      ))}
-      <span aria-hidden className="mx-1.5 h-[18px] w-px bg-white/15" />
-      <button type="button" onClick={onClear} aria-label="Clear selection" className="rounded-md px-1 py-1 hover:bg-white/10">
-        <Kbd className="bg-white/10 text-bulk-foreground/70">esc</Kbd>
-      </button>
+    <div className="bulk-dock">
+      <div
+        role="toolbar"
+        aria-label="Bulk actions"
+        inert={count === 0}
+        className={cn("bulk-bar", count > 0 && "bulk-on")}
+      >
+        <b role="status" className="mr-2 font-[580] whitespace-nowrap tabular">
+          {shown.current} selected
+        </b>
+        {children}
+        <IconBtn label="Clear selection" onClick={onClear} className="rounded-full">
+          <CloseIcon />
+        </IconBtn>
+      </div>
     </div>
   );
 }

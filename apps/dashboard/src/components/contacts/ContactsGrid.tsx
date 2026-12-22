@@ -1,119 +1,185 @@
-import type { Contact, MailList } from "@/lib/api";
-import { looksLikePath, sourceOf } from "@/lib/contactMeta";
+import type { MouseEvent } from "react";
+import type { Contact } from "@/lib/api";
+import { sourceOf } from "@/lib/contactMeta";
 import { contactId, type ContactRef } from "@/lib/contactRef";
-import { fullTime, relTime } from "@/lib/format";
+import { agoShort, fullTime, parseTs } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { StatusLabel } from "../StatusLabel";
-import { TypeDot } from "../TypeDot";
+import { StatusLabel, statusText } from "../StatusLabel";
 import { RowCheckbox } from "../table/RowCheckbox";
-import { Table, TableScroll, Td, Th, Tr } from "../table/Table";
 import type { useRowSelection } from "../table/useRowSelection";
 
-const first = "pl-3 pr-0 sm:pl-5";
-const last = "pr-3 sm:pr-5";
-const stickyTh = "sticky top-0 z-10 border-t border-line-2 bg-background";
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
-/** The contacts table proper. Rows open the drawer on click (and on Enter via useRowNav). */
+/** Which day heading a signup sits under, by the viewer's own calendar. */
+function dayGroup(iso: string, now: Date): string {
+  const d = parseTs(iso);
+  if (!d) return "Unknown date";
+  const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  // rounded: a day with a clock change is 23 or 25 hours long
+  const days = Math.round((midnight(now) - midnight(d)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return WEEKDAYS[d.getDay()];
+  if (days < 14) return "Last week";
+  return d.getFullYear() === now.getFullYear() ? MONTHS[d.getMonth()] : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+const age = (iso: string) => {
+  const a = agoShort(iso);
+  return a === "now" ? "1m" : a;
+};
+
+function Status({ c }: { c: Contact }) {
+  if (c.status === "confirmed") {
+    return (
+      <StatusLabel status="confirmed">
+        <span className="sr-only">{statusText.confirmed}</span>
+      </StatusLabel>
+    );
+  }
+  if (c.status === "pending") {
+    return (
+      <StatusLabel status="pending">
+        Pending<span className="ct-since">&nbsp;{age(c.created_at)}</span>
+      </StatusLabel>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle text-xs">
+      <span aria-hidden className="size-3.5" />
+      {statusText.unsubscribed}
+    </span>
+  );
+}
+
+/**
+ * The contacts table: rows grouped under sticky day headings (consecutive rows of this page).
+ * It keeps table semantics but is laid out as a grid (index.css), hence the explicit roles.
+ */
 export function ContactsGrid({
   rows,
-  lists,
   showList,
   sel,
   activeRow,
   open,
-  onOpen,
+  leaving,
+  onRow,
   dim,
+  now,
 }: {
   rows: Contact[];
-  lists: MailList[];
   showList: boolean;
   sel: ReturnType<typeof useRowSelection<Contact>>;
   activeRow: number | null;
   open: ContactRef | null;
-  onOpen: (c: Contact) => void;
+  /** ids of rows just deleted, on their way out */
+  leaving: ReadonlySet<string>;
+  onRow: (index: number, e: MouseEvent) => void;
   dim: boolean;
+  now: Date;
 }) {
-  const typeOf = (key: string) => lists.find((l) => l.list_key === key)?.type;
+  // keyed by heading, not position, so deleting a row doesn't remount (and unfocus) the ones below
+  const groups: { key: string; label: string; from: number; rows: Contact[] }[] = [];
+  const times = new Map<string, number>();
+  rows.forEach((c, i) => {
+    const label = dayGroup(c.created_at, now);
+    if (groups[groups.length - 1]?.label === label) return void groups[groups.length - 1].rows.push(c);
+    const n = (times.get(label) ?? 0) + 1;
+    times.set(label, n);
+    groups.push({ key: `${label} ${n}`, label, from: i, rows: [c] });
+  });
+  const cols = showList ? 6 : 5;
+
   return (
-    <TableScroll className={cn("min-h-0 flex-1 overflow-y-auto", dim && "opacity-60 transition-opacity")}>
-      <Table className="border-separate border-spacing-0">
-        <thead>
-          <tr>
-            <Th className={cn(stickyTh, first, "w-[18px]")}>
-              <RowCheckbox
-                checked={sel.allSelected}
-                indeterminate={sel.someSelected}
-                onToggle={() => sel.toggleAll()}
-                label="Select all contacts on this page"
-              />
-            </Th>
-            <Th className={stickyTh}>Email</Th>
-            <Th className={stickyTh}>Status</Th>
-            {showList && <Th className={stickyTh}>List</Th>}
-            <Th className={stickyTh}>Source</Th>
-            <Th right className={stickyTh}>Signed up</Th>
-            <Th right className={cn(stickyTh, last)}>Confirmed</Th>
+    <table role="table" aria-label="Contacts" className={cn("ct", showList && "ct-lists", sel.count > 0 && "ct-some", dim && "opacity-60")}>
+      <thead role="rowgroup" className="sr-only">
+        <tr role="row">
+          <th role="columnheader" scope="col">
+            Select
+          </th>
+          <th role="columnheader" scope="col">
+            Email
+          </th>
+          <th role="columnheader" scope="col">
+            Status
+          </th>
+          {showList && (
+            <th role="columnheader" scope="col">
+              List
+            </th>
+          )}
+          <th role="columnheader" scope="col">
+            Source
+          </th>
+          <th role="columnheader" scope="col">
+            Signed up
+          </th>
+        </tr>
+      </thead>
+      {groups.map((g) => (
+        <tbody role="rowgroup" key={g.key}>
+          <tr role="row" className="ct-day">
+            <th role="rowheader" scope="rowgroup" colSpan={cols}>
+              {g.label}
+            </th>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((c, i) => {
+          {g.rows.map((c, j) => {
+            const i = g.from + j;
             const id = contactId({ listKey: c.list_key, email: c.email });
             const isOpen = open?.listKey === c.list_key && open.email === c.email.toLowerCase();
             const src = sourceOf(c.metadata);
-            const type = typeOf(c.list_key);
             return (
-              <Tr
+              <tr
                 key={id}
+                role="row"
                 data-row-index={i}
-                selected={sel.isSelected(id)}
-                open={isOpen}
-                active={activeRow === i}
-                onClick={() => onOpen(c)}
-                className="cursor-pointer"
+                data-contact={id}
+                data-status={c.status}
+                data-selected={sel.isSelected(id) || undefined}
+                data-open={isOpen || undefined}
+                data-active={activeRow === i || undefined}
+                data-leaving={leaving.has(id) || undefined}
+                onClick={(e) => onRow(i, e)}
+                className="ct-row"
               >
-                <Td className={cn(first, "h-[34px]")} onClick={(e) => e.stopPropagation()}>
+                <td role="cell" className="ct-check" onClick={(e) => e.stopPropagation()}>
                   <RowCheckbox checked={sel.isSelected(id)} onToggle={(shift) => sel.toggle(id, shift)} label={`Select ${c.email}`} />
-                </Td>
-                <Td className="h-[34px]">
+                </td>
+                <td role="cell" className="ct-email">
                   <button
                     type="button"
+                    data-row-open
                     aria-label={`Open ${c.email}`}
-                    className={cn("block max-w-[16rem] truncate rounded-sm text-left sm:max-w-[22rem]", isOpen && "font-semibold")}
+                    title={c.email}
+                    // focus lands here after a held Enter deletes a neighbour: don't let the repeat open it
+                    onKeyDown={(e) => e.repeat && e.preventDefault()}
                   >
                     {c.email}
                   </button>
-                </Td>
-                <Td className="h-[34px]">
-                  <StatusLabel status={c.status} />
-                </Td>
+                </td>
+                <td role="cell" className="ct-status tabular" title={c.status === "confirmed" && c.confirmed_at ? `Confirmed ${fullTime(c.confirmed_at)}` : undefined}>
+                  <Status c={c} />
+                </td>
                 {showList && (
-                  <Td className="h-[34px]">
-                    <span className="inline-flex max-w-[11rem] items-center gap-2">
-                      {type && <TypeDot type={type} />}
-                      <span className="truncate">{c.list_name}</span>
-                    </span>
-                  </Td>
+                  <td role="cell" className="ct-list" title={c.list_name}>
+                    {c.list_name}
+                  </td>
                 )}
-                <Td className={cn("h-[34px] text-muted-foreground")}>
-                  {src ? (
-                    <span className={cn("block max-w-[12rem] truncate", looksLikePath(src) && "font-mono text-[11.5px]")} title={src}>
-                      {src}
-                    </span>
-                  ) : (
-                    "—"
-                  )}
-                </Td>
-                <Td right className="h-[34px] text-faint tabular" title={fullTime(c.created_at)}>
-                  {relTime(c.created_at)}
-                </Td>
-                <Td right className={cn("h-[34px] text-faint tabular", last)} title={fullTime(c.confirmed_at)}>
-                  {relTime(c.confirmed_at)}
-                </Td>
-              </Tr>
+                <td role="cell" className="ct-source" title={src ?? undefined}>
+                  {src}
+                </td>
+                <td role="cell" className="ct-age tabular" title={fullTime(c.created_at)}>
+                  {age(c.created_at)}
+                </td>
+              </tr>
             );
           })}
         </tbody>
-      </Table>
-    </TableScroll>
+      ))}
+    </table>
   );
 }
