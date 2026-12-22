@@ -4,20 +4,20 @@ import { Callout } from "@/components/DrawerParts";
 import { Kbd } from "@/components/Kbd";
 import { Panel, PanelHeader } from "@/components/Panel";
 import { Segmented } from "@/components/Segmented";
-import { StatusDot, type StatusTone } from "@/components/StatusLabel";
 import { Page } from "@/components/shell/Page";
 import { apiBase } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { type ApiStatus, useApiStatus, useBuildDrift } from "@/lib/queries";
 import { SHORTCUT_GROUPS } from "@/lib/shortcuts";
 import { useTheme, type ThemeMode } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 import { formatBuildTime, shortCommit, type BuildInfo } from "@/lib/version";
 
-const statusUi: Record<ApiStatus, { tone: StatusTone; text: string }> = {
-  checking: { tone: "warn", text: "Checking…" },
-  online: { tone: "ok", text: "Online" },
-  degraded: { tone: "warn", text: "Reachable, but admin requests are failing" },
-  offline: { tone: "off", text: "Offline" },
+const statusUi: Record<ApiStatus, { dot: string; text: string }> = {
+  checking: { dot: "bg-brand", text: "Checking…" },
+  online: { dot: "bg-success", text: "Online" },
+  degraded: { dot: "bg-brand", text: "Reachable, but admin requests are failing" },
+  offline: { dot: "bg-danger", text: "Offline" },
 };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -52,7 +52,7 @@ function Connection() {
         </Row>
         <Row label="Status">
           <span className="inline-flex items-center gap-1.5">
-            <StatusDot tone={ui.tone} />
+            <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", ui.dot)} />
             {ui.text}
           </span>
         </Row>
@@ -76,9 +76,9 @@ function Builds() {
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
-              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-[11.5px] font-medium text-faint" />
-              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-[11.5px] font-medium text-faint">Dashboard</th>
-              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-[11.5px] font-medium text-faint">API</th>
+              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-xs font-[450] text-faint" />
+              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-xs font-[450] text-faint">Dashboard</th>
+              <th scope="col" className="h-8 border-b border-line-2 px-3.5 text-left text-xs font-[450] text-faint">API</th>
             </tr>
           </thead>
           <tbody>
@@ -94,7 +94,7 @@ function Builds() {
       </div>
       <div className="p-3.5 pt-3 text-xs">
         {drift ? (
-          <Callout tone="warn">
+          <Callout attention>
             <b>Out of sync.</b> The dashboard and the API are on different commits. That usually means only one container pulled the newest image after a
             deploy. Redeploy the stale one (or the whole stack) so both run the same build.
           </Callout>
@@ -138,13 +138,13 @@ function Shortcuts() {
     <Section title="Keyboard shortcuts" sub="plain keys are ignored while you type in a field">
       {SHORTCUT_GROUPS.map((g) => (
         <div key={g.title} className="border-b border-line-2 last:border-b-0">
-          <h3 className="px-3.5 pt-3 pb-1 text-[11.5px] font-medium text-faint">{g.title}</h3>
+          <h3 className="px-3.5 pt-3 pb-1 text-[11.5px] font-[550] text-faint">{g.title}</h3>
           <table className="w-full border-collapse text-[13px]">
             <tbody>
               {g.items.map((s) => (
                 <tr key={s.label}>
                   <th scope="row" className="h-8 w-[44%] px-3.5 text-left font-normal whitespace-nowrap">
-                    <span className="inline-flex flex-wrap items-center gap-1">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
                       {s.keys.map((k, i) => (
                         <Kbd key={i}>{k}</Kbd>
                       ))}
@@ -183,7 +183,7 @@ function Session() {
 export function SettingsPage() {
   return (
     <Page crumbs={[{ label: "Settings" }]}>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div className="flex w-full max-w-2xl flex-col gap-4">
         <Connection />
         <Builds />
         <Appearance />

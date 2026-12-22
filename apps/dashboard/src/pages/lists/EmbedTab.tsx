@@ -28,7 +28,7 @@ export function EmbedTab({ list }: { list: MailList }) {
   const endpoint = `${collectorUrl()}/v1/subscribe`;
   const snippet = embedSnippet(collectorUrl(), list.list_key);
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+    <div className="grid w-full max-w-5xl gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <Panel className="min-w-0 lg:row-span-2">
         <PanelHeader title="Embed snippet" sub="paste into your page's HTML">
           <CopyButton text={snippet} what="Snippet" label="Copy snippet" />
@@ -49,7 +49,7 @@ export function EmbedTab({ list }: { list: MailList }) {
             title={`Preview of the ${list.name} signup form`}
             sandbox=""
             srcDoc={previewDoc(snippet)}
-            className="block h-28 w-full rounded-b-[10px] border-0 bg-panel"
+            className="block h-28 w-full rounded-b-[11px] border-0"
           />
         </Panel>
 

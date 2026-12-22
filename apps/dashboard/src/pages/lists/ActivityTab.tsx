@@ -5,7 +5,7 @@ import type { MailList } from "@/lib/api";
 export function ActivityTab({ list }: { list: MailList }) {
   const [types, setTypes] = useActivityTypes();
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-1">
       <TypeChips value={types} onChange={setTypes} />
       <ActivityGroups listKey={list.list_key} types={types} showList={false} />
     </div>

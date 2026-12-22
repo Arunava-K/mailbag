@@ -1,9 +1,7 @@
 import { Copy } from "lucide-react";
-import { Tag } from "@/components/Tag";
-import { TypeDot, typeLabel } from "@/components/TypeDot";
 import type { MailList } from "@/lib/api";
 import { useCopy } from "@/lib/clipboard";
-import { fmtNum, parseTs, shortDate } from "@/lib/format";
+import { fmtNum, parseTs, shortDate, typeLabel } from "@/lib/format";
 import { Link } from "@/lib/router";
 import { LIST_TABS, paths, type ListTab } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -26,7 +24,7 @@ export function KeyChip({ listKey }: { listKey: string }) {
       onClick={() => void copy(listKey, "List key")}
       aria-label={`Copy list key ${listKey}`}
       title={`${listKey} (click to copy)`}
-      className="inline-flex h-7 items-center gap-1.5 rounded-[7px] bg-hover px-[9px] font-mono text-[11.5px] text-muted-foreground transition-colors hover:text-foreground max-sm:hidden"
+      className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-fill px-2.5 font-mono text-[11.5px] text-muted-foreground transition-transform duration-[140ms] ease-out hover:text-foreground active:scale-[.97] max-sm:hidden"
     >
       {short}
       <Copy className="size-[13px]" aria-hidden />
@@ -34,65 +32,45 @@ export function KeyChip({ listKey }: { listKey: string }) {
   );
 }
 
-/** Title, meta line and tab links shown above every list tab. */
+/** Meta line and tab links shown above every list tab. The name is the page title. */
 export function ListHeader({ list, tab }: { list: MailList; tab: ListTab }) {
   const created = parseTs(list.created_at);
   const total = list.confirmed + list.pending + list.unsubscribed;
   return (
-    <div className="shrink-0 border-b border-line px-3 pt-4 sm:px-5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <TypeDot type={list.type} className="size-[9px]" />
-        <h1 className="mr-1 min-w-0 truncate text-lg font-semibold tracking-tight">{list.name}</h1>
-        <Tag>{typeLabel[list.type]}</Tag>
-        <Tag>{list.provider === "plunk" ? "Plunk" : "SMTP"}</Tag>
-      </div>
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-muted-foreground">
-        <span>
-          <b className="font-medium text-foreground tabular">{fmtNum(list.confirmed)}</b> confirmed
+    <div className="shrink-0 border-b border-line px-(--page-x)">
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-muted-foreground tabular">
+        <span className="text-foreground">
+          {typeLabel[list.type]}, sent with {list.provider === "plunk" ? "Plunk" : "SMTP"}
         </span>
-        <Sep />
         <span>
-          <b className={cn("font-medium tabular", list.pending > 0 ? "text-warning" : "text-foreground")}>{fmtNum(list.pending)}</b> pending
+          <b className="font-[570] text-foreground">{fmtNum(list.confirmed)}</b> confirmed
         </span>
-        <Sep />
         <span>
-          <b className="font-medium text-foreground tabular">{fmtNum(list.unsubscribed)}</b> unsubscribed
+          <b className={cn("font-[570]", list.pending > 0 ? "text-brand-text" : "text-foreground")}>{fmtNum(list.pending)}</b> pending
         </span>
-        {list.sender_email && (
-          <>
-            <Sep />
-            <span>from {list.sender_email}</span>
-          </>
-        )}
-        {created && (
-          <>
-            <Sep />
-            <span>created {shortDate(created)}</span>
-          </>
-        )}
+        <span>
+          <b className="font-[570] text-foreground">{fmtNum(list.unsubscribed)}</b> unsubscribed
+        </span>
+        {list.sender_email && <span className="min-w-0 break-all">from {list.sender_email}</span>}
+        {created && <span>created {shortDate(created)}</span>}
       </p>
-      <nav aria-label="List sections" className="-mb-px mt-3.5 flex gap-[18px] overflow-x-auto">
+      <nav aria-label="List sections" className="-mx-1 -mb-px mt-3 flex gap-3.5 overflow-x-auto px-1 [scrollbar-width:none]">
         {LIST_TABS.map((t) => (
           <Link
             key={t}
             to={paths.list(list.list_key, t)}
             aria-current={t === tab ? "page" : undefined}
             className={cn(
-              "whitespace-nowrap rounded-sm border-b-2 border-transparent pb-[9px] font-medium text-muted-foreground transition-colors hover:text-foreground",
-              t === tab && "border-foreground text-foreground",
+              "relative pb-3 font-[550] whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2",
+              // its own flat bar on the rule: a border would bend with any corner radius
+              t === tab && "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-ink",
             )}
           >
             {tabLabel[t]}
-            {t === "contacts" && <span className="ml-1 text-[11.5px] font-normal text-faint tabular">{fmtNum(total)}</span>}
+            {t === "contacts" && <span className="ml-1.5 text-[11.5px] font-medium text-faint tabular">{fmtNum(total)}</span>}
           </Link>
         ))}
       </nav>
     </div>
   );
 }
-
-const Sep = () => (
-  <span aria-hidden className="text-faint">
-    ·
-  </span>
-);

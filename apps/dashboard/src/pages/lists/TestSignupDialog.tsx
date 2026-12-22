@@ -32,7 +32,7 @@ function Form({ list, onClose }: { list: MailList; onClose: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4 px-5 pb-5">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <Field
         id="ts-email"
         label="Email address"
@@ -52,21 +52,20 @@ function Form({ list, onClose }: { list: MailList; onClose: () => void }) {
           placeholder="you@example.com"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "ts-email-error" : "ts-email-hint"}
-          className="h-8 bg-panel"
         />
       </Field>
       {result && (
-        <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-xs">
+        <p role="status" className="rounded-[10px] bg-fill px-3 py-2 text-xs">
           {result.status === "confirmed"
             ? `${result.email} is already confirmed on this list.`
             : `${result.email} is now pending. A confirmation email was sent if mail is configured; you can also confirm it by hand from its contact panel.`}{" "}
-          <LinkBtn to={paths.contact(list.list_key, result.email)} variant="ghost" size="sm" onClick={onClose} className="-my-1 text-brand">
+          <LinkBtn to={paths.contact(list.list_key, result.email)} variant="ghost" size="sm" onClick={onClose} className="-my-1 text-brand-text">
             Open contact
           </LinkBtn>
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Btn onClick={onClose}>{result ? "Done" : "Cancel"}</Btn>
+        <Btn variant="ghost" onClick={onClose}>{result ? "Done" : "Cancel"}</Btn>
         <Btn type="submit" variant="primary" disabled={signup.isPending}>
           {signup.isPending ? "Sending…" : "Send test signup"}
         </Btn>
@@ -78,10 +77,10 @@ function Form({ list, onClose }: { list: MailList; onClose: () => void }) {
 export function TestSignupDialog({ list, open, onOpenChange }: { list: MailList; open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton className="gap-0 bg-panel p-0 pt-5 sm:max-w-md">
-        <div className="mb-4 space-y-1 px-5">
-          <DialogTitle className="text-sm font-semibold">Test signup</DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
+      <DialogContent showCloseButton className="sm:max-w-[420px]">
+        <div className="space-y-0.5 pr-8">
+          <DialogTitle className="text-[17px] font-[640] tracking-[-0.017em]">Test signup</DialogTitle>
+          <DialogDescription>
             Sign an address up to “{list.name}” to try the double opt-in flow end to end.
           </DialogDescription>
         </div>
