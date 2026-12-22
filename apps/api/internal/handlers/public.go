@@ -1,11 +1,14 @@
 package handlers
 
 import (
-	"crypto/rand"
+	"bytes"
+	"crypto/hmac"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
+	"errors"
+	"io"
+	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/mail"
@@ -100,6 +103,7 @@ func (p *Public) cors(next http.HandlerFunc) http.HandlerFunc {
 func (p *Public) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/subscribe", p.cors(p.subscribe))
 	mux.HandleFunc("/v1/confirm", p.cors(p.confirm))
+	mux.HandleFunc("/v1/confirm/resend", p.cors(p.resendLink))
 	mux.HandleFunc("/v1/unsubscribe", p.cors(p.unsubscribe))
 }
 
@@ -137,11 +141,12 @@ func (p *Public) subscribe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"status": "pending"})
 		return
 	}
-	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
-	if _, err := mail.ParseAddress(req.Email); err != nil {
+	email, ok := parseEmail(req.Email)
+	if !ok {
 		writeJSON(w, 400, map[string]string{"error": "invalid email"})
 		return
 	}
+	req.Email = email
 	if req.ListKey == "" {
 		writeJSON(w, 400, map[string]string{"error": "list_key required"})
 		return
@@ -181,15 +186,16 @@ func (p *Public) subscribe(w http.ResponseWriter, r *http.Request) {
 		_ = p.DB.QueryRow(`SELECT position FROM contacts WHERE list_id = ? AND email = ?`, listID, req.Email).Scan(&position)
 	}
 
-	tok := make([]byte, 24)
-	_, _ = rand.Read(tok)
-	token := hex.EncodeToString(tok)
-	_, _ = p.DB.Exec(`INSERT INTO tokens(token, list_id, email, expires_at) VALUES(?, ?, ?, ?)`,
-		token, listID, req.Email, time.Now().Add(48*time.Hour))
-
-	confirmURL := strings.TrimRight(p.Cfg.BaseURL, "/") + "/v1/confirm?token=" + token
+	confirmURL, err := newConfirmLink(p.DB, p.Cfg.BaseURL, listID, req.Email, false)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "db error"})
+		return
+	}
 	// Send async so the form stays fast.
-	go func() { _ = p.Mailer.SendConfirm(provider, req.Email, senderName, senderEmail, confirmURL, listName) }()
+	markSending(p.DB, listID, req.Email)
+	go deliver(p.DB, confirmationMail, listID, req.Email, func() error {
+		return p.Mailer.SendConfirm(provider, req.Email, senderName, senderEmail, confirmURL, listName)
+	})
 
 	resp := map[string]any{"status": "pending", "message": "check inbox to confirm"}
 	if listType == "waitlist" && position > 0 {
@@ -198,65 +204,374 @@ func (p *Public) subscribe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 
-func (p *Public) confirm(w http.ResponseWriter, r *http.Request) {
-	token := r.URL.Query().Get("token")
-	if token == "" {
-		http.Error(w, "missing token", 400)
-		return
-	}
-	var listID, email, listType, provider, senderName, senderEmail, welcomeSub, welcomeBody, redirect string
-	err := p.DB.QueryRow(`SELECT t.list_id, t.email, l.type, l.provider, l.sender_name, l.sender_email, l.welcome_subject, l.welcome_body, l.confirm_redirect
-		FROM tokens t JOIN lists l ON l.id = t.list_id WHERE t.token = ? AND t.expires_at > CURRENT_TIMESTAMP`, token).
-		Scan(&listID, &email, &listType, &provider, &senderName, &senderEmail, &welcomeSub, &welcomeBody, &redirect)
+// parseEmail keeps the address alone: "Bob <a@b.c>" is stored as a@b.c.
+func parseEmail(s string) (string, bool) {
+	a, err := mail.ParseAddress(strings.TrimSpace(s))
 	if err != nil {
-		http.Error(w, "invalid or expired token", 400)
-		return
+		return "", false
 	}
-	_, _ = p.DB.Exec(`UPDATE contacts SET status='confirmed', confirmed_at=CURRENT_TIMESTAMP, unsubscribed_at=NULL WHERE list_id=? AND email=?`, listID, email)
-	_, _ = p.DB.Exec(`DELETE FROM tokens WHERE token=?`, token)
-
-	unsub := unsubscribeURL(p.Cfg.BaseURL, listID, email)
-	go func() {
-		_ = p.Mailer.SendWelcome(provider, email, senderName, senderEmail, welcomeSub, welcomeBody, unsub)
-	}()
-
-	if redirect != "" {
-		http.Redirect(w, r, redirect, http.StatusFound)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html")
-	_, _ = w.Write([]byte(`<html><body style="font-family:sans-serif;text-align:center;padding:64px"><h2>You're confirmed.</h2><p>You can close this tab.</p></body></html>`))
+	email := strings.ToLower(a.Address)
+	// Quoted local parts don't survive being unquoted; we couldn't mail them.
+	again, err := mail.ParseAddress(email)
+	return email, err == nil && again.Address == email
 }
 
-// unsubscribeURL builds the one-click opt-out link used in welcome emails.
-// The GET handler requires both list_key and email — a bare /v1/unsubscribe
-// returns 405 — so every caller must go through here.
-func unsubscribeURL(baseURL, listID, email string) string {
-	return fmt.Sprintf("%s/v1/unsubscribe?list_key=%s&email=%s",
-		strings.TrimRight(baseURL, "/"), url.QueryEscape(listID), url.QueryEscape(email))
+// confirmLink is everything a confirm token leads to.
+type confirmLink struct {
+	token, listID, email, status string
+	used, justUsed, expired      bool
+
+	listName, listType, provider, senderName, senderEmail string
+	welcomeSubject, welcomeBody, redirect                 string
 }
 
-func (p *Public) unsubscribe(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		// Allow GET unsub from email links: /v1/unsubscribe?list_key=&email=
-		if r.Method == "GET" {
-			listKey, email := r.URL.Query().Get("list_key"), strings.ToLower(r.URL.Query().Get("email"))
-			if listKey != "" && email != "" {
-				_, _ = p.DB.Exec(`UPDATE contacts SET status='unsubscribed', unsubscribed_at=CURRENT_TIMESTAMP WHERE list_id=? AND email=?`, listKey, email)
-				w.Header().Set("Content-Type", "text/html")
-				_, _ = w.Write([]byte(`<html><body style="font-family:sans-serif;text-align:center;padding:64px"><h2>Unsubscribed.</h2></body></html>`))
-				return
-			}
+// findLink returns sql.ErrNoRows for a token we don't know, including one
+// whose contact or list is gone.
+func (p *Public) findLink(token string) (confirmLink, error) {
+	l := confirmLink{token: token}
+	err := p.DB.QueryRow(`SELECT t.list_id, t.email, c.status,
+			t.used_at IS NOT NULL, COALESCE(t.used_at > datetime('now', '-1 minute'), 0), t.expires_at <= datetime('now'),
+			l.name, l.type, l.provider, l.sender_name, l.sender_email, l.welcome_subject, l.welcome_body, l.confirm_redirect
+		FROM tokens t
+		JOIN lists l ON l.id = t.list_id
+		JOIN contacts c ON c.list_id = t.list_id AND c.email = t.email
+		WHERE t.token = ?`, token).
+		Scan(&l.listID, &l.email, &l.status, &l.used, &l.justUsed, &l.expired,
+			&l.listName, &l.listType, &l.provider, &l.senderName, &l.senderEmail, &l.welcomeSubject, &l.welcomeBody, &l.redirect)
+	return l, err
+}
+
+func (l confirmLink) usable() bool { return !l.used && !l.expired && l.status != "confirmed" }
+
+func (l confirmLink) page() page {
+	waitlist := l.listType == "waitlist"
+	switch {
+	case l.status == "confirmed":
+		return confirmedPage(l.listName, l.email, waitlist)
+	case l.used && l.status == "unsubscribed":
+		return goneQuietPage(l.listName)
+	case l.expired && l.status == "pending":
+		return expiredPage(l.listName, l.email, l.token)
+	case l.expired:
+		return goneQuietPage(l.listName)
+	case l.used:
+		// They have signed up again since; a newer email has the link.
+		return unknownLinkPage
+	}
+	return confirmPage(l.listName, l.email, l.token, waitlist)
+}
+
+// lookupLink answers for unknown tokens and database errors itself.
+func (p *Public) lookupLink(w http.ResponseWriter, token string) (confirmLink, bool) {
+	l, err := p.findLink(token)
+	switch {
+	case err == sql.ErrNoRows:
+		render(w, unknownLinkPage)
+	case err != nil:
+		log.Printf("confirm lookup: %v", err)
+		render(w, errorPage)
+	}
+	return l, err == nil
+}
+
+// confirm shows the state of a link on GET and acts only on POST: mail
+// scanners open links, and must not confirm anyone by doing so.
+func (p *Public) confirm(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case "GET", "HEAD":
+		if l, ok := p.lookupLink(w, r.URL.Query().Get("token")); ok {
+			render(w, l.page())
 		}
+		return
+	case "POST":
+	default:
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	var req subscribeReq
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "invalid json"})
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	l, ok := p.lookupLink(w, r.FormValue("token"))
+	if !ok {
 		return
 	}
-	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
-	_, _ = p.DB.Exec(`UPDATE contacts SET status='unsubscribed', unsubscribed_at=CURRENT_TIMESTAMP WHERE list_id=? AND email=?`, req.ListKey, req.Email)
-	writeJSON(w, 200, map[string]string{"status": "unsubscribed"})
+	won := false
+	if l.usable() {
+		var err error
+		if won, err = p.claim(l); err != nil {
+			log.Printf("confirm %q on list %s: %v", l.email, l.listID, err)
+			render(w, errorPage)
+			return
+		}
+		if won {
+			p.sendWelcome(l)
+		} else if l, ok = p.lookupLink(w, l.token); !ok {
+			return
+		}
+	}
+	// The second half of a double click gets the same destination as the first,
+	// which the browser has by then abandoned.
+	if l.redirect != "" && (won || l.justUsed && l.status == "confirmed") {
+		privateHeaders(w)
+		http.Redirect(w, r, l.redirect, http.StatusSeeOther)
+		return
+	}
+	seeOther(w, "confirm?token="+url.QueryEscape(l.token))
+}
+
+// claim uses up the link and confirms the contact. It reports true to exactly
+// one request, however many arrive at once or through other links.
+func (p *Public) claim(l confirmLink) (bool, error) {
+	tx, err := p.DB.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE tokens SET used_at = datetime('now')
+		WHERE token = ? AND used_at IS NULL AND expires_at > datetime('now')`, l.token)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	res, err = tx.Exec(`UPDATE contacts SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP, unsubscribed_at = NULL,
+			mail_state = 'sending', mail_error = NULL, mail_at = datetime('now')
+		WHERE list_id = ? AND email = ? AND status != 'confirmed'`, l.listID, l.email)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(markLinksUsed, l.listID, l.email); err != nil {
+		return false, err
+	}
+	return n == 1, tx.Commit()
+}
+
+const markLinksUsed = `UPDATE tokens SET used_at = datetime('now') WHERE list_id = ? AND email = ? AND used_at IS NULL`
+
+func (p *Public) sendWelcome(l confirmLink) {
+	go deliver(p.DB, welcomeMail, l.listID, l.email, func() error {
+		secret, err := linkSecret(p.DB)
+		if err != nil {
+			return errors.New("couldn't sign the unsubscribe link")
+		}
+		unsub := unsubscribeURL(p.Cfg.BaseURL, secret, l.listID, l.email)
+		return p.Mailer.SendWelcome(l.provider, l.email, l.senderName, l.senderEmail, l.welcomeSubject, l.welcomeBody, unsub)
+	})
+}
+
+// resendLink replaces an expired link, on the request of whoever holds it. The
+// new one only ever goes to the address that signed up.
+func (p *Public) resendLink(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if !p.allow(clientIP(r)) {
+		render(w, busyPage)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	l, ok := p.lookupLink(w, r.FormValue("token"))
+	if !ok {
+		return
+	}
+	if !l.expired || l.status != "pending" {
+		seeOther(w, "../confirm?token="+url.QueryEscape(l.token))
+		return
+	}
+	confirmURL, err := newConfirmLink(p.DB, p.Cfg.BaseURL, l.listID, l.email, true)
+	if err != nil {
+		render(w, errorPage)
+		return
+	}
+	if confirmURL != "" {
+		markSending(p.DB, l.listID, l.email)
+		go deliver(p.DB, confirmationMail, l.listID, l.email, func() error {
+			return p.Mailer.SendConfirm(l.provider, l.email, l.senderName, l.senderEmail, confirmURL, l.listName)
+		})
+	}
+	render(w, newLinkSentPage(l.listName, l.email))
+}
+
+// unsubscribeRequest gathers the fields of a POST from the query string and
+// whatever kind of body came with it.
+type unsubscribeRequest struct {
+	fields         url.Values
+	json, oneClick bool
+}
+
+func readUnsubscribe(w http.ResponseWriter, r *http.Request) (unsubscribeRequest, error) {
+	req := unsubscribeRequest{fields: r.URL.Query()}
+	if r.Method != "POST" {
+		return req, nil
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		return req, err
+	}
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	// Sniffed too: curl -d and sendBeacon send JSON under other content types.
+	if kind == "application/json" || bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) {
+		req.json = true
+		var in struct {
+			ListKey *string `json:"list_key"`
+			Email   *string `json:"email"`
+			Sig     *string `json:"sig"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil {
+			return req, err
+		}
+		for name, v := range map[string]*string{"list_key": in.ListKey, "email": in.Email, "sig": in.Sig} {
+			if v != nil {
+				req.fields.Set(name, *v)
+			}
+		}
+		return req, nil
+	}
+	var form url.Values
+	if kind == "multipart/form-data" {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			return req, err
+		}
+		form = r.PostForm
+	} else if form, err = url.ParseQuery(string(body)); err != nil {
+		return req, err
+	}
+	for name, v := range form {
+		req.fields[name] = v
+	}
+	req.oneClick = form.Get("List-Unsubscribe") == "One-Click"
+	return req, nil
+}
+
+// unsubscribe changes nothing on GET, for the same reason as confirm. A link
+// is good if it carries our signature, or if it is unsigned and the contact is
+// old enough to have been sent one like that.
+func (p *Public) unsubscribe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST" {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	req, err := readUnsubscribe(w, r)
+	if err != nil {
+		if req.json {
+			writeJSON(w, 400, map[string]string{"error": "invalid json"})
+		} else {
+			writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		}
+		return
+	}
+	// JSON and one-click callers want a status, not a page or a redirect.
+	machine := req.json || req.oneClick
+	fail := func() {
+		if machine {
+			writeJSON(w, 500, map[string]string{"error": "db error"})
+		} else {
+			render(w, errorPage)
+		}
+	}
+	refuse := func() {
+		if machine {
+			writeJSON(w, 403, map[string]string{"error": "a private unsubscribe link is required"})
+		} else {
+			render(w, refusedLinkPage)
+		}
+	}
+
+	listID := req.fields.Get("list_key")
+	email := strings.ToLower(strings.TrimSpace(req.fields.Get("email")))
+	sig, signed := req.fields.Get("sig"), req.fields.Has("sig")
+	if listID == "" || email == "" || (machine && !signed) {
+		refuse()
+		return
+	}
+	if signed {
+		secret, err := linkSecret(p.DB)
+		if err != nil {
+			log.Printf("unsubscribe: link secret: %v", err)
+			fail()
+			return
+		}
+		if !hmac.Equal([]byte(sig), []byte(unsubscribeSig(secret, listID, email))) {
+			refuse()
+			return
+		}
+	}
+	var listName, status string
+	var confirmedBefore, predatesSigning bool
+	if err := p.DB.QueryRow(`SELECT name FROM lists WHERE id = ?`, listID).Scan(&listName); err != nil && err != sql.ErrNoRows {
+		log.Printf("unsubscribe: list %q: %v", listID, err)
+		fail()
+		return
+	}
+	err = p.DB.QueryRow(`SELECT status, confirmed_at IS NOT NULL,
+			COALESCE(datetime(created_at) < (SELECT value FROM settings WHERE key = 'signed_links_since'), 0)
+		FROM contacts WHERE list_id = ? AND email = ?`, listID, email).
+		Scan(&status, &confirmedBefore, &predatesSigning)
+	if err != nil && err != sql.ErrNoRows {
+		log.Printf("unsubscribe: contact on list %q: %v", listID, err)
+		fail()
+		return
+	}
+	found := err == nil
+	if !signed && !predatesSigning {
+		refuse()
+		return
+	}
+	fields := map[string]string{"list_key": listID, "email": email}
+	query := url.Values{"list_key": {listID}, "email": {email}}
+	if signed {
+		fields["sig"] = sig
+		query.Set("sig", sig)
+	}
+
+	if r.Method != "POST" {
+		switch {
+		case found && status != "unsubscribed":
+			render(w, unsubscribePage(listName, email, fields))
+		case signed && found && confirmedBefore:
+			fields["undo"] = "1"
+			render(w, unsubscribedPage(listName, email, fields))
+		default:
+			render(w, unsubscribedPage(listName, email, nil))
+		}
+		return
+	}
+	back := "unsubscribe?" + query.Encode()
+
+	if !machine && req.fields.Get("undo") != "" {
+		if !signed {
+			refuse()
+			return
+		}
+		if _, err := p.DB.Exec(`UPDATE contacts SET status = 'confirmed', unsubscribed_at = NULL
+			WHERE list_id = ? AND email = ? AND status = 'unsubscribed' AND confirmed_at IS NOT NULL`, listID, email); err != nil {
+			log.Printf("resubscribe %q on list %s: %v", email, listID, err)
+			fail()
+			return
+		}
+		if confirmedBefore && status != "pending" {
+			render(w, resubscribedPage(listName, email))
+			return
+		}
+		seeOther(w, back)
+		return
+	}
+
+	// Only the first time, so a repeat doesn't move unsubscribed_at.
+	if _, err := p.DB.Exec(`UPDATE contacts SET status = 'unsubscribed', unsubscribed_at = CURRENT_TIMESTAMP
+		WHERE list_id = ? AND email = ? AND status != 'unsubscribed'`, listID, email); err != nil {
+		log.Printf("unsubscribe %q on list %s: %v", email, listID, err)
+		fail()
+		return
+	}
+	if machine {
+		writeJSON(w, 200, map[string]string{"status": "unsubscribed"})
+		return
+	}
+	seeOther(w, back)
 }

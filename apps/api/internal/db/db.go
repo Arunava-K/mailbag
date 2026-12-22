@@ -1,8 +1,11 @@
 package db
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +47,10 @@ var statements = []string{
   email TEXT NOT NULL,
   expires_at DATETIME NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`,
+	`CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 )`,
 }
 
@@ -92,7 +99,45 @@ func EnsureSchema(database *sql.DB) error {
 			return fmt.Errorf("schema: %w", err)
 		}
 	}
-	return addColumnIfMissing(database, "contacts", "unsubscribed_at", "DATETIME")
+	for _, c := range [][3]string{
+		{"contacts", "unsubscribed_at", "DATETIME"},
+		{"contacts", "mail_state", "TEXT"},
+		{"contacts", "mail_error", "TEXT"},
+		{"contacts", "mail_at", "DATETIME"},
+		{"tokens", "used_at", "DATETIME"},
+	} {
+		if err := addColumnIfMissing(database, c[0], c[1], c[2]); err != nil {
+			return err
+		}
+	}
+	// Older builds wrote expires_at from Go time values, which SQLite can't
+	// reliably compare. It was always 48 hours after created_at.
+	if _, err := database.Exec(`UPDATE tokens SET expires_at = datetime(created_at, '+48 hours')
+		WHERE expires_at IS NOT datetime(expires_at)`); err != nil {
+		return fmt.Errorf("schema: token expiry: %w", err)
+	}
+	return seedSettings(database)
+}
+
+// seedSettings stores the values that must survive restarts. OR IGNORE keeps
+// whatever got there first, so instances booting together agree; readers
+// always take what is stored.
+func seedSettings(database *sql.DB) error {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return fmt.Errorf("schema: link secret: %w", err)
+	}
+	// Signs unsubscribe links. Kept here, not derived from ADMIN_API_KEY, so
+	// rotating the key doesn't break links in old emails.
+	if _, err := database.Exec(`INSERT OR IGNORE INTO settings(key, value) VALUES('link_secret', ?)`,
+		hex.EncodeToString(secret)); err != nil {
+		return fmt.Errorf("schema: link secret: %w", err)
+	}
+	// Contacts older than this may still hold unsigned unsubscribe links.
+	if _, err := database.Exec(`INSERT OR IGNORE INTO settings(key, value) VALUES('signed_links_since', datetime('now'))`); err != nil {
+		return fmt.Errorf("schema: signed_links_since: %w", err)
+	}
+	return nil
 }
 
 // addColumnIfMissing is an idempotent ALTER TABLE ADD COLUMN: existing local
@@ -130,9 +175,19 @@ func addColumnIfMissing(database *sql.DB, table, column, decl string) error {
 	return nil
 }
 
-// PurgeExpiredTokens removes confirm tokens past their expiry. Only confirmed
-// tokens are deleted during normal operation, so everything else would pile
-// up forever without this. main runs it at boot and hourly.
-func PurgeExpiredTokens(database *sql.DB) {
-	_, _ = database.Exec(`DELETE FROM tokens WHERE expires_at <= CURRENT_TIMESTAMP`)
+// PurgeOldTokens removes confirm links 30 days after they expire. Until then
+// an old link can still explain itself and offer a new one. main runs it at
+// boot and hourly.
+func PurgeOldTokens(database *sql.DB) {
+	_, _ = database.Exec(`DELETE FROM tokens WHERE expires_at <= datetime('now', '-30 days')`)
+}
+
+// FailInterruptedSends marks sends that a restart cut off, so they don't sit
+// at "sending" for ever. main runs it at boot.
+func FailInterruptedSends(database *sql.DB) {
+	if _, err := database.Exec(`UPDATE contacts SET mail_state = 'failed',
+		mail_error = 'The server restarted before this email went out', mail_at = datetime('now')
+		WHERE mail_state = 'sending'`); err != nil {
+		log.Printf("db: fail interrupted sends: %v", err)
+	}
 }

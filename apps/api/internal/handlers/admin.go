@@ -7,10 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mailbag/internal/mailer"
@@ -223,6 +226,7 @@ type listRow struct {
 	Unsubscribed    int    `json:"unsubscribed"`
 	CreatedAt       string `json:"created_at"`
 	StalePending    int    `json:"stale_pending"`
+	MailFailed      int    `json:"mail_failed"`
 }
 
 func (a *Admin) listLists(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +236,8 @@ func (a *Admin) listLists(w http.ResponseWriter, r *http.Request) {
 		(SELECT COUNT(*) FROM contacts c WHERE c.list_id = l.id AND c.status='pending') AS pending,
 		(SELECT COUNT(*) FROM contacts c WHERE c.list_id = l.id AND c.status='unsubscribed') AS unsubscribed,
 		l.created_at,
-		(SELECT COUNT(*) FROM contacts c WHERE c.list_id = l.id AND c.status='pending' AND c.created_at < datetime('now', '-48 hours')) AS stale_pending
+		(SELECT COUNT(*) FROM contacts c WHERE c.list_id = l.id AND c.status='pending' AND c.created_at < datetime('now', '-48 hours')) AS stale_pending,
+		(SELECT COUNT(*) FROM contacts c WHERE c.list_id = l.id AND c.status='pending' AND c.mail_state='failed') AS mail_failed
 		FROM lists l ORDER BY l.created_at DESC`)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "db error"})
@@ -243,7 +248,7 @@ func (a *Admin) listLists(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var x listRow
 		_ = rows.Scan(&x.Key, &x.Name, &x.Type, &x.SenderName, &x.SenderEmail, &x.Provider,
-			&x.WelcomeSubject, &x.WelcomeBody, &x.ConfirmRedirect, &x.Confirmed, &x.Pending, &x.Unsubscribed, &x.CreatedAt, &x.StalePending)
+			&x.WelcomeSubject, &x.WelcomeBody, &x.ConfirmRedirect, &x.Confirmed, &x.Pending, &x.Unsubscribed, &x.CreatedAt, &x.StalePending, &x.MailFailed)
 		out = append(out, x)
 	}
 	if out == nil {
@@ -317,6 +322,10 @@ type contactRow struct {
 	ListKey        string  `json:"list_key"`
 	ListName       string  `json:"list_name"`
 	UnsubscribedAt *string `json:"unsubscribed_at"`
+	// The last email we tried to send; all null if from before we recorded it.
+	MailState *string `json:"mail_state"`
+	MailError *string `json:"mail_error"`
+	MailAt    *string `json:"mail_at"`
 }
 
 func nullStr(n sql.NullString) *string {
@@ -360,6 +369,14 @@ func (a *Admin) listContacts(w http.ResponseWriter, r *http.Request) {
 		where += ` AND c.status = 'pending' AND c.created_at < datetime('now', ?)`
 		args = append(args, "-"+strconv.Itoa(hours)+" hours")
 	}
+	switch r.URL.Query().Get("mail") {
+	case "":
+	case "failed":
+		where += ` AND c.status = 'pending' AND c.mail_state = 'failed'`
+	default:
+		writeJSON(w, 400, map[string]string{"error": "mail must be failed"})
+		return
+	}
 	const from = ` FROM contacts c LEFT JOIN lists l ON l.id = c.list_id WHERE `
 	var total int
 	if err := a.DB.QueryRow(`SELECT COUNT(*)`+from+where, args...).Scan(&total); err != nil {
@@ -368,7 +385,7 @@ func (a *Admin) listContacts(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, limit, offset)
 	rows, err := a.DB.Query(`SELECT c.email, c.status, c.position, c.metadata, c.confirmed_at, c.created_at,
-		c.list_id, COALESCE(l.name, ''), c.unsubscribed_at`+from+where+` ORDER BY c.id DESC LIMIT ? OFFSET ?`, args...)
+		c.list_id, COALESCE(l.name, ''), c.unsubscribed_at, c.mail_state, c.mail_error, c.mail_at`+from+where+` ORDER BY c.id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "db error"})
 		return
@@ -377,11 +394,12 @@ func (a *Admin) listContacts(w http.ResponseWriter, r *http.Request) {
 	var out []contactRow
 	for rows.Next() {
 		var c contactRow
-		var confirmed, unsub sql.NullString
+		var confirmed, unsub, mailState, mailError, mailAt sql.NullString
 		_ = rows.Scan(&c.Email, &c.Status, &c.Position, &c.Metadata, &confirmed, &c.CreatedAt,
-			&c.ListKey, &c.ListName, &unsub)
+			&c.ListKey, &c.ListName, &unsub, &mailState, &mailError, &mailAt)
 		c.ConfirmedAt = nullStr(confirmed)
 		c.UnsubscribedAt = nullStr(unsub)
+		c.MailState, c.MailError, c.MailAt = nullStr(mailState), nullStr(mailError), nullStr(mailAt)
 		out = append(out, c)
 	}
 	if out == nil {
@@ -400,16 +418,23 @@ type contactReq struct {
 type apiError struct {
 	Code int
 	Msg  string
+	Kind string // the "code" field, for failures clients handle differently
+	Err  error  // what caused it, if callers need to tell
 }
 
 func (e *apiError) Error() string { return e.Msg }
+func (e *apiError) Unwrap() error { return e.Err }
 
-var errDB = &apiError{500, "db error"}
+var errDB = &apiError{Code: 500, Msg: "db error"}
 
 // writeErr writes err as a JSON error, using its status when it is an apiError.
 func writeErr(w http.ResponseWriter, err error) {
 	if ae, ok := err.(*apiError); ok {
-		writeJSON(w, ae.Code, map[string]string{"error": ae.Msg})
+		body := map[string]string{"error": ae.Msg}
+		if ae.Kind != "" {
+			body["code"] = ae.Kind
+		}
+		writeJSON(w, ae.Code, body)
 		return
 	}
 	writeJSON(w, 500, map[string]string{"error": "db error"})
@@ -429,7 +454,7 @@ func (a *Admin) deleteContactCore(listKey, email string) error {
 		return errDB
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return &apiError{404, "unknown contact"}
+		return &apiError{Code: 404, Msg: "unknown contact"}
 	}
 	if err := tx.Commit(); err != nil {
 		return errDB
@@ -443,46 +468,54 @@ func (a *Admin) confirmContactCore(listKey, email string) error {
 	var status string
 	if err := a.DB.QueryRow(`SELECT status FROM contacts WHERE list_id=? AND email=?`, listKey, email).Scan(&status); err != nil {
 		if err == sql.ErrNoRows {
-			return &apiError{404, "unknown contact"}
+			return &apiError{Code: 404, Msg: "unknown contact"}
 		}
 		return errDB
 	}
 	if status == "confirmed" {
-		return &apiError{400, "already confirmed"}
+		return &apiError{Code: 400, Msg: "already confirmed"}
 	}
-	res, err := a.DB.Exec(`UPDATE contacts SET status='confirmed', confirmed_at=CURRENT_TIMESTAMP, unsubscribed_at=NULL
+	res, err := a.DB.Exec(`UPDATE contacts SET status='confirmed', confirmed_at=CURRENT_TIMESTAMP, unsubscribed_at=NULL,
+		mail_state=NULL, mail_error=NULL, mail_at=NULL
 		WHERE list_id=? AND email=? AND status != 'confirmed'`, listKey, email)
 	if err != nil {
 		return errDB
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return &apiError{400, "already confirmed"}
+		return &apiError{Code: 400, Msg: "already confirmed"}
 	}
-	_, _ = a.DB.Exec(`DELETE FROM tokens WHERE list_id=? AND email=?`, listKey, email)
+	// Kept rather than deleted, so their link can still say "You're confirmed".
+	if _, err := a.DB.Exec(markLinksUsed, listKey, email); err != nil {
+		log.Printf("confirm %q on list %s: mark links used: %v", email, listKey, err)
+	}
 	return nil
 }
 
-// resendContactCore issues a fresh confirm token and sends the email async.
+// resendContactCore issues a fresh confirm link and waits for the email to be
+// accepted or refused.
 func (a *Admin) resendContactCore(listKey, email string) error {
 	var status string
 	if err := a.DB.QueryRow(`SELECT status FROM contacts WHERE list_id=? AND email=?`, listKey, email).Scan(&status); err != nil {
-		return &apiError{404, "unknown contact"}
+		return &apiError{Code: 404, Msg: "unknown contact"}
 	}
 	if status == "confirmed" {
-		return &apiError{400, "already confirmed"}
+		return &apiError{Code: 400, Msg: "already confirmed"}
 	}
 	var listName, provider, senderName, senderEmail string
 	if err := a.DB.QueryRow(`SELECT name, provider, sender_name, sender_email FROM lists WHERE id=?`, listKey).
 		Scan(&listName, &provider, &senderName, &senderEmail); err != nil {
-		return &apiError{404, "unknown list"}
+		return &apiError{Code: 404, Msg: "unknown list"}
 	}
-	tok := make([]byte, 24)
-	_, _ = rand.Read(tok)
-	token := hex.EncodeToString(tok)
-	_, _ = a.DB.Exec(`INSERT INTO tokens(token, list_id, email, expires_at) VALUES(?, ?, ?, ?)`,
-		token, listKey, email, time.Now().Add(48*time.Hour))
-	confirmURL := strings.TrimRight(a.BaseURL, "/") + "/v1/confirm?token=" + token
-	go func() { _ = a.Mailer.SendConfirm(provider, email, senderName, senderEmail, confirmURL, listName) }()
+	confirmURL, err := newConfirmLink(a.DB, a.BaseURL, listKey, email, false)
+	if err != nil {
+		return errDB
+	}
+	markSending(a.DB, listKey, email)
+	if err := deliver(a.DB, confirmationMail, listKey, email, func() error {
+		return a.Mailer.SendConfirm(provider, email, senderName, senderEmail, confirmURL, listName)
+	}); err != nil {
+		return &apiError{Code: 502, Msg: err.Error(), Kind: "mail_failed", Err: err}
+	}
 	return nil
 }
 
@@ -558,6 +591,7 @@ type bulkFailure struct {
 	ListKey string `json:"list_key"`
 	Email   string `json:"email"`
 	Error   string `json:"error"`
+	Code    string `json:"code,omitempty"`
 }
 
 // bulkContacts applies confirm|resend|delete to many contacts with the same
@@ -588,21 +622,55 @@ func (a *Admin) bulkContacts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "contacts must contain between 1 and 500 entries"})
 		return
 	}
-	ok := 0
-	failed := []bulkFailure{}
-	for _, c := range req.Contacts {
-		email := strings.TrimSpace(strings.ToLower(c.Email))
-		var err error
-		if c.ListKey == "" || email == "" {
-			err = &apiError{400, "list_key and email required"}
-		} else {
-			err = op(c.ListKey, email)
-		}
-		if err != nil {
-			failed = append(failed, bulkFailure{ListKey: c.ListKey, Email: email, Error: err.Error()})
+	// Sends are slow, so a few run side by side; the rest stay one at a time.
+	workers := 1
+	if req.Action == "resend" {
+		workers = mailer.MaxSends
+	}
+	errs := make([]error, len(req.Contacts))
+	slots := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	// A mail server that has stopped answering costs every send its full timeout,
+	// and a proxy would drop this request long before the last one. So the first
+	// timeout answers for everyone not yet tried.
+	var timedOut atomic.Pointer[error]
+	for i := range req.Contacts {
+		c := &req.Contacts[i]
+		c.Email = strings.TrimSpace(strings.ToLower(c.Email))
+		if c.ListKey == "" || c.Email == "" {
+			errs[i] = &apiError{Code: 400, Msg: "list_key and email required"}
 			continue
 		}
-		ok++
+		slots <- struct{}{}
+		if err := timedOut.Load(); err != nil {
+			<-slots
+			errs[i] = *err
+			continue
+		}
+		wg.Add(1)
+		go func(i int, c contactReq) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			errs[i] = op(c.ListKey, c.Email)
+			if errors.Is(errs[i], mailer.ErrTimeout) {
+				timedOut.Store(&errs[i])
+			}
+		}(i, *c)
+	}
+	wg.Wait()
+
+	ok := 0
+	failed := []bulkFailure{}
+	for i, err := range errs {
+		if err == nil {
+			ok++
+			continue
+		}
+		f := bulkFailure{ListKey: req.Contacts[i].ListKey, Email: req.Contacts[i].Email, Error: err.Error()}
+		if ae, isAPI := err.(*apiError); isAPI {
+			f.Code = ae.Kind
+		}
+		failed = append(failed, f)
 	}
 	writeJSON(w, 200, map[string]any{"ok": ok, "failed": failed})
 }
@@ -788,7 +856,7 @@ func decodeActivityCursor(s string) (activityCursor, error) {
 	var c activityCursor
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil || json.Unmarshal(b, &c) != nil || c.At == "" || c.Rank < 1 || c.Rank > 3 || c.ContactID < 1 {
-		return c, &apiError{400, "invalid cursor"}
+		return c, &apiError{Code: 400, Msg: "invalid cursor"}
 	}
 	return c, nil
 }
